@@ -1,4 +1,4 @@
-import { LIMITS, modeFrom, OPTED_OUT, PREVIEW_SITES, RULES_VERSION } from "./config.ts";
+import { LIMITS, modeFrom, optedOut, PREVIEW_SITES, RULES_VERSION } from "./config.ts";
 import type { ScanEvent } from "./checks/events.ts";
 import { runChecks } from "./checks/run.ts";
 import { isStale, loadFeeds, refreshAndSave } from "./feeds/store.ts";
@@ -87,11 +87,13 @@ export async function handle(request: Request, env: Env, fetcher: FetchLike = pl
   if (typeof body !== "object" || body === null) return json({ error: "Send JSON." }, 400);
   const target = parseInput(body.address);
   if (!target.ok) return json({ error: target.reason }, 400);
-  if (OPTED_OUT.includes(target.domain)) return json({ error: "The owner of this address has asked us not to check it." }, 403);
+  if (optedOut(target.host)) return json({ error: "The owner of this address has asked us not to check it." }, 403);
   if (body.permission !== true) {
     return json({ error: "Tick the box to confirm this is your organisation's address, or that you have permission to check it." }, 400);
   }
-  if (!(await env.LIMIT_TARGET.limit({ key: target.domain })).success) return busy();
+  // This limit protects other people's sites. In preview the only site we open is our own, so it doesn't need it.
+  const ours = mode === "preview" && PREVIEW_SITES.includes(target.host);
+  if (!ours && !(await env.LIMIT_TARGET.limit({ key: target.domain })).success) return busy();
 
   // Kept as start times, because a check may never finish if the visitor leaves.
   const started = Date.now();

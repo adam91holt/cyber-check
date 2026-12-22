@@ -2,11 +2,12 @@ import { CircleHelp, Inbox, Mail, RotateCcw, ShieldCheck, Trash2, Undo2, Venetia
 import * as m from "motion/react-m";
 import { useState } from "react";
 import type { Result } from "../../../src/checks/run.ts";
-import { askedFor, mailEnd, type MailEnd } from "../lib/mail.ts";
+import { askedFor, mailEnd, type End } from "../lib/mail.ts";
 import { Button, Card, cn } from "./ui.tsx";
 
-const ENDS: Record<MailEnd, { label: string; Icon: typeof Inbox; line: string }> = {
+const ENDS: Record<End, { label: string; Icon: typeof Inbox; line: string }> = {
   inbox: { label: "Probably delivered", Icon: Inbox, line: "Nothing asks other mail systems to stop it. Some will still catch it with their own filters, but you're relying on luck." },
+  anyone: { label: "Could look genuine", Icon: Inbox, line: "Your sender list lets anyone send as you, so a fake can pass the first test and your DMARC policy may never apply. Fix the list first." },
   partly: { label: "Only sometimes stopped", Icon: CircleHelp, line: "Your settings ask other mail systems to act on some fakes, or only to test the rule. Some will still get through." },
   junk: { label: "Sent to junk", Icon: Trash2, line: "Your settings ask other mail systems to treat it as suspicious, so it should land in junk." },
   refused: { label: "Turned away", Icon: Undo2, line: "Your settings ask other mail systems to refuse it, so it shouldn't arrive at all." },
@@ -17,7 +18,7 @@ const ENDS: Record<MailEnd, { label: string; Icon: typeof Inbox; line: string }>
 export function MailFlow({ results, reduced }: { results: Result[]; reduced: boolean }) {
   const get = (id: string) => results.find((r) => r.id === id);
   const [spf, dkim, dmarc] = [get("spf"), get("dkim"), get("dmarc")];
-  const now = mailEnd(dmarc);
+  const now = mailEnd(dmarc, spf);
   const [fixed, setFixed] = useState(false);
   const [run, setRun] = useState(0);
   const end = fixed ? "refused" : now;
@@ -25,9 +26,9 @@ export function MailFlow({ results, reduced }: { results: Result[]; reduced: boo
   // The main address can be covered while subdomains are left open. Say so, because the picture only follows the main one.
   const gap = !fixed && (now === "junk" || now === "refused") && dmarc?.status === "fix" ? " Fakes using a subdomain, such as news.yourdomain, aren't covered yet." : "";
   const gates = [
-    { name: "Is the sender on your list?", code: "SPF", r: spf, bad: "Not on it" , none: "No working list", ok: fixed || spf?.status === "pass" },
-    { name: "Is it signed by you?", code: "DKIM", r: dkim, bad: "Not signed with your key", none: "Not signed with your key", ok: true },
-    { name: "What should happen to fakes?", code: "DMARC", r: dmarc, bad: fixed ? "Refuse it" : askedFor(dmarc), none: askedFor(dmarc), ok: end === "refused" || end === "junk" },
+    { name: "Is the sender on your list?", code: "SPF", r: spf, bad: "Not on it" , none: "No working list", ok: fixed || spf?.status === "pass", open: !fixed && spf?.facts?.anyone },
+    { name: "Is it signed by you?", code: "DKIM", r: dkim, bad: "Not signed with your key", none: "Not signed with your key", ok: true, open: false },
+    { name: "What should happen to fakes?", code: "DMARC", r: dmarc, bad: fixed ? "Refuse it" : askedFor(dmarc), none: askedFor(dmarc), ok: end === "refused" || end === "junk", open: false },
   ];
   return (
     <Card className="overflow-hidden">
@@ -52,12 +53,12 @@ export function MailFlow({ results, reduced }: { results: Result[]; reduced: boo
             <m.li key={g.code} initial={reduced ? false : { opacity: 0.25, y: 8 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: 0.35 + i * 0.55, duration: 0.35 }} className="rounded-2xl bg-white px-4 py-3 shadow-card lg:p-5">
               <p className="font-medium leading-snug text-ink"><span className="mr-2 text-[.8125rem] font-semibold text-muted lg:block">{g.code}</span>{g.name}</p>
               <p className={cn("mt-1 flex items-center gap-2 text-[.95rem] lg:mt-3 font-semibold", g.ok ? "text-ink" : "text-blue")}>
-                {!fixed && g.r?.status === "unconfirmed" && g.code !== "DKIM" ? <><CircleHelp aria-hidden className="size-4" />We couldn't tell</> : g.ok ? <><X aria-hidden className="size-4" strokeWidth={3} />{g.bad}</> : <><CircleHelp aria-hidden className="size-4" />{g.none}</>}
+                {!fixed && g.r?.status === "unconfirmed" && g.code !== "DKIM" ? <><CircleHelp aria-hidden className="size-4" />We couldn't tell</> : g.open ? <><CircleHelp aria-hidden className="size-4" />Yes, everyone is</> : g.ok ? <><X aria-hidden className="size-4" strokeWidth={3} />{g.bad}</> : <><CircleHelp aria-hidden className="size-4" />{g.none}</>}
               </p>
             </m.li>
           ))}
           <m.li initial={reduced ? false : { opacity: 0, scale: 0.9 }} whileInView={{ opacity: 1, scale: 1 }} viewport={{ once: true }} transition={{ delay: 2.05, type: "spring", stiffness: 300, damping: 20 }}
-            className={cn("flex items-center gap-4 rounded-2xl p-4 lg:flex-col lg:items-start lg:justify-between lg:p-5", end === "inbox" ? "bg-blue text-white" : end === "unknown" ? "bg-[#ECEEF0] text-ink" : "bg-verified-pale text-verified")}>
+            className={cn("flex items-center gap-4 rounded-2xl p-4 lg:flex-col lg:items-start lg:justify-between lg:p-5", end === "inbox" || end === "anyone" ? "bg-blue text-white" : end === "unknown" ? "bg-[#ECEEF0] text-ink" : "bg-verified-pale text-verified")}>
             <E.Icon aria-hidden className="size-8" /><span className="text-lg font-semibold leading-tight">{E.label}</span>
           </m.li>
         </ol>

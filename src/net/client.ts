@@ -1,6 +1,7 @@
 import { DOH_URL, LIMITS, PREVIEW_SITES, USER_AGENT, type Mode } from "../config.ts";
 import { validateHost } from "./hostname.ts";
 import { isPublicAddress } from "./ip.ts";
+import { tidy } from "./tidy.ts";
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -17,8 +18,8 @@ export type Visit =
   | { kind: "page"; hops: Hop[]; last: Hop; html: string | null; truncated: boolean }
   | { kind: "elsewhere"; hops: Hop[]; to: URL }
   | { kind: "no-address"; hops: Hop[] }
-  | { kind: "refused"; hops: Hop[] }
-  | { kind: "error"; hops: Hop[] };
+  | { kind: "refused"; hops: Hop[]; /** A port, login or scheme no ordinary homepage uses. */ odd?: true }
+  | { kind: "error"; hops: Hop[]; /** Too many redirects. */ loop?: true };
 
 const FAILED: DnsAnswer = { kind: "error", badSignature: false };
 
@@ -91,7 +92,8 @@ export class Client {
     this.gone = gone;
     this.mode = mode;
     this.fetcher = fetcher;
-    this.note = note;
+    // Names can come from someone else's records, so they are cleaned before anyone sees them.
+    this.note = (n) => note({ ...n, what: tidy(n.what, 300) });
     this.deadline = Date.now() + totalMs;
   }
 
@@ -136,6 +138,7 @@ export class Client {
   }
 
   private async lookup(name: string, type: DnsType, cd: boolean): Promise<DnsAnswer> {
+    if (name.length > 253) return { kind: "none", nameExists: false, validated: false }; // no real name is longer
     const url = `${DOH_URL}?name=${encodeURIComponent(name)}&type=${type}${cd ? "&cd=1" : ""}`;
     const text = await this.limited("dns", `${type} ${name}`, LIMITS.dnsTimeoutMs, async (signal) => {
       const res = await this.fetcher(url, {
@@ -194,7 +197,7 @@ export class Client {
           !target.ok || url.port !== "" || url.username !== "" || url.password !== "" ||
           (url.protocol !== "http:" && url.protocol !== "https:")
         ) {
-          return { kind: "refused", hops };
+          return { kind: "refused", hops, ...(target.ok ? { odd: true as const } : {}) };
         }
         if (target.domain !== start.domain) return { kind: "elsewhere", hops, to: url };
         if (!this.canVisit(target.host)) return { kind: "refused", hops };
@@ -231,6 +234,6 @@ export class Client {
     } catch {
       return { kind: "error", hops };
     }
-    return { kind: "error", hops };
+    return { kind: "error", hops, loop: true };
   }
 }

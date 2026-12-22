@@ -50,7 +50,9 @@ const readBody = (req) =>
 
 export function createProxy(app, files = []) {
   const allowed = new Map([...ALLOWED, ...files.map((f) => [f, READ])]);
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => { serve(req, res).catch(() => refuse(res, 500, "Something went wrong.")); });
+  const serve = async (req, res) => {
+    res.setTimeout(60000, () => res.destroy()); // nobody gets to hold a connection open by reading slowly
     // Compared exactly, before any decoding. Query strings are dropped.
     const path = (req.url ?? "").split("?")[0];
     if (!allowed.get(path)?.includes(req.method)) return refuse(res, 404, "Not found");
@@ -84,7 +86,7 @@ export function createProxy(app, files = []) {
     up.on("error", () => refuse(res, 502, "The preview isn't running right now."));
     res.on("close", () => up.destroy()); // stop the check when the visitor leaves
     up.end(body ?? undefined);
-  });
+  };
   server.on("upgrade", (_req, socket) => socket.destroy());
   server.on("connect", (_req, socket) => socket.destroy());
   server.headersTimeout = 10000;

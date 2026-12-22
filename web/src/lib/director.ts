@@ -3,7 +3,7 @@ import type { Area, CheckId } from "../../../src/checks/types.ts";
 import type { SoftwareReport } from "../../../src/software/types.ts";
 import type { Diorama, Layer, Mark, Station } from "../scene.ts";
 import { STATE, topFixes } from "./copy.ts";
-import { mailEnd, type MailEnd } from "./mail.ts";
+import { mailEnd, type End } from "./mail.ts";
 import type { Feed } from "./scan.ts";
 
 export interface Shown {
@@ -23,14 +23,15 @@ const STOPS: { area: Area; caption: string }[] = [
   { area: "domain", caption: "Domain: can people trust the sign?" },
 ];
 
-const LETTERS: Record<MailEnd, string> = {
+const LETTERS: Record<End, string> = {
+  anyone: "A fake could look genuine, because your sender list lets anyone send as you.",
   inbox: "A fake would probably get through. Nothing asks other mail systems to stop it.",
   partly: "Some fakes would be stopped. Your settings are only partly switched on.",
   junk: "A fake would probably go to junk. Your settings ask for that.",
   refused: "A fake would probably be turned away. Your settings ask for that.",
   unknown: "We couldn't tell what would happen to a fake.",
 };
-const ACT = { inbox: "in", partly: "unsure", junk: "junk", refused: "stopped", unknown: "unsure" } as const;
+const ACT = { inbox: "in", anyone: "in", partly: "unsure", junk: "junk", refused: "stopped", unknown: "unsure" } as const;
 
 const RANK = { cms: 0, builder: 0, shop: 0, plugin: 1, theme: 1, language: 2, framework: 2, library: 3, server: 4, cdn: 5, hosting: 5 } as Record<string, number>;
 export function layersFrom(s: SoftwareReport): Layer[] {
@@ -81,7 +82,7 @@ export async function direct({ feed, scene, show, skipped, reduced, signal }: Di
     }
     show({ current: null });
     if (area === "email") {
-      const end = mailEnd(revealed.get("dmarc")), real = revealed.get("mx")?.status === "pass";
+      const end = mailEnd(revealed.get("dmarc"), revealed.get("spf")), real = revealed.get("mx")?.facts?.receives === true;
       if (end !== "unknown") {
         if (real) {
           show({ caption: "To show what that means: here comes a real letter for you" });
@@ -129,10 +130,12 @@ export async function direct({ feed, scene, show, skipped, reduced, signal }: Di
   show({ station: "news", caption: n ? (n > 5 ? `Pinning up the first 5 of ${n} security notices` : `Pinning up ${n} recent security ${n === 1 ? "notice" : "notices"}`) : "No security notices to show right now", news: n });
   if (n) { await act((d) => d.go("news")); await act((d) => d.pin(n)); await pause(700); }
 
-  const first = topFixes(await feed.done.promise)[0];
+  const report = await feed.done.promise, first = topFixes(report)[0];
+  // The lamps only come on when there was something good to say and nothing we had to leave open.
+  const clear = report.results.some((r) => r.status === "pass") && report.results.every((r) => r.status === "pass");
   stop();
   show({ station: "home", caption: first ? "Done. The kea has found where to start." : "Done. Here's what we found." });
   await act((d) => d.go("home"));
-  await act((d) => d.finish(first ? (first.id === "software" ? "software" : (first.area as Station)) : null));
+  await act((d) => d.finish(first ? (first.id === "software" ? "software" : (first.area as Station)) : null, clear));
   await pause(500);
 }

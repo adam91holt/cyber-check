@@ -22,7 +22,7 @@
     <li>We look up public settings through Cloudflare's public DNS service, so Cloudflare sees the name but not who asked. It says it deletes its detailed logs within 25 hours. It may keep a combined list of names looked up, and shares some lookup data with APNIC, the internet registry for our region.</li>
     <li>We visit the website's homepage the way a browser would and read up to the first 512 KB of it. Our rules look for signs of the software it runs on, cookies and insecure links. The page is then thrown away. We don't save it, show it to anyone or look for people's details in it.</li>
     <li>The website's owner may see that visit in their logs, labelled as this checker. We don't tell them who asked.</li>
-    <li>Your internet address (IP address) and the domain are used for about a minute to stop people running too many checks. We don't log them.</li>
+    <li>Your internet address (IP address) and the domain are used for about a minute to stop people running too many checks. We don't log them. The temporary test preview holds them in memory until it's switched off.</li>
   </ul>
   <h2>Security alerts and version numbers</h2>
   <p>We collect these from public sources on a timer, separately from any check. The address you check is never sent to those sources. If you open one of their links, you're visiting their website.</p>

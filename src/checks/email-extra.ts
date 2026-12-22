@@ -2,7 +2,8 @@ import type { Client } from "../net/client.ts";
 import type { AdviceId, CheckId, Finding } from "./types.ts";
 
 const LOOKUP_FAILED = "The lookup didn't work this time, so we can't say either way. Try again in a few minutes.";
-const NOT_NEEDED = "This domain doesn't receive email, so this isn't needed.";
+const NOT_NEEDED = "This domain says it doesn't receive email, so this isn't needed.";
+const NOT_LISTED = "No mail servers are listed for this domain. If you don't receive email here, this isn't needed.";
 const LONGEST = 1000;
 const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g;
 
@@ -42,10 +43,11 @@ export function validTlsRpt(record: string): boolean {
   });
 }
 
-async function receivesEmail(c: Client, domain: string): Promise<boolean | null> {
+async function receivesEmail(c: Client, domain: string): Promise<boolean | null | "unlisted"> {
   const mx = await c.dns(domain, "MX");
   if (mx.kind === "error") return null;
-  return mx.kind === "ok" && mx.records.some((r) => !/^\d+\s+\.?$/.test(r.trim()));
+  if (mx.kind === "none") return "unlisted";
+  return mx.records.some((r) => !/^\d+\s+\.?$/.test(r.trim()));
 }
 
 interface Kind {
@@ -56,6 +58,7 @@ interface Kind {
 async function check(c: Client, domain: string, k: Kind): Promise<Finding> {
   const [receives, answer] = await Promise.all([receivesEmail(c, domain), c.dns(`${k.name}.${domain}`, "TXT")]);
   if (receives === false) return { id: k.id, status: "unconfirmed", summary: NOT_NEEDED };
+  if (receives === "unlisted") return { id: k.id, status: "unconfirmed", summary: NOT_LISTED };
   if (receives === null || answer.kind === "error") return { id: k.id, status: "unconfirmed", summary: LOOKUP_FAILED };
   const all = answer.kind === "ok" ? answer.records : [];
   // Senders skip anything that doesn't start with the exact version, so near misses count only when nothing else does.

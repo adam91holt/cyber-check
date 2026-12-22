@@ -43,6 +43,7 @@ export function App() {
   const [pastStory, setPastStory] = useState(false);
   const [allowed, setAllowed] = useState(false);
   const [sceneReady, setSceneReady] = useState(false);
+  const ticked = useRef(false);
   const stop = useRef<AbortController | null>(null);
   const skipped = useRef(false);
   const storyRun = useRef(0);
@@ -89,6 +90,7 @@ export function App() {
 
   // ---------- a check, live or recorded ----------
   const start = async (example: boolean) => {
+    if (!example) ticked.current = true;
     stop.current?.abort();
     const control = (stop.current = new AbortController());
     storyRun.current++;
@@ -139,7 +141,7 @@ export function App() {
       <main id="main">
         {view.name === "home" && (
           <>
-            <Hero onSeen={seen}><CheckForm address={address} setAddress={setAddress} allowed={allowed} setAllowed={setAllowed} onStart={() => void start(false)} onExample={() => void start(true)} error={error} config={config} /></Hero>
+            <Hero onSeen={seen}><CheckForm address={address} setAddress={(a) => { setAddress(a); if (ticked.current) { ticked.current = false; setAllowed(false); } }} allowed={allowed} setAllowed={setAllowed} onStart={() => void start(false)} onExample={() => void start(true)} error={error} config={config} /></Hero>
             <Story onSeen={seen} />
             <div ref={end} />
             <WeNever />

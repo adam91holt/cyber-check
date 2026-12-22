@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "npm run build:web && X_LOCAL_OBSERVABILITY=false X_LOCAL_EXPLORER=false WRANGLER_SEND_METRICS=false wrangler dev --ip 127.0.0.1 --port 8787",
+    "dev": "npm run build:web && sh scripts/dev.sh",
     "dev:web": "vite",
     "example": "node scripts/make-example.ts",
     "build:web": "npm run example && vite build",

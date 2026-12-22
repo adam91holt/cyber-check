@@ -11,7 +11,7 @@ const SHAPE = /^v?(\d{1,6}(?:\.\d{1,6}){0,3})([a-z]{1,2}(?![a-z0-9]))?(.*)$/i;
 const PRE = /^[-+~_. ]?(?:alpha|beta|rc|dev|preview|canary|nightly|snapshot|next)/i;
 const DISTRO = /ubuntu|debian|\+deb|[-~.]deb\d|\.el\d|\.fc\d|\.amzn|\.module|raspbian|\bsury\b|-alpine/i;
 /** "-fips" builds of OpenSSL mostly come from Red Hat style systems. */
-const DISTRO_EVIDENCE = /\((?:Ubuntu|Debian|Raspbian|CentOS|Red Hat|Rocky|AlmaLinux|Oracle|Amazon|Fedora|SUSE|openSUSE)|OpenSSL\/[\w.]+-fips/i;
+const DISTRO_EVIDENCE = /\((?:Ubuntu|Debian|Raspbian|CentOS|CloudLinux|Red Hat|Rocky|AlmaLinux|Oracle|Amazon|Fedora|SUSE|openSUSE)|OpenSSL\/[\w.]+-fips/i;
 const BACKPORTED = new Set(["php", "nginx", "apache", "openssl", "openresty"]);
 
 /** Null for anything that isn't a dotted number of up to four parts, with an optional ending such as "-rc1". */

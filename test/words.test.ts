@@ -1,25 +1,109 @@
 import { describe, expect, it } from "vitest";
 import example from "../web/public/example.json" with { type: "json" };
 import type { ScanEvent } from "../src/checks/events.ts";
-import type { Report, Result } from "../src/checks/run.ts";
-import { tidy } from "../src/checks/run.ts";
+import { present, type Report, type Result } from "../src/checks/run.ts";
+import { checkCaa } from "../src/checks/domain.ts";
+import { checkDmarc, checkMx, checkSpf } from "../src/checks/email.ts";
+import { judgeHeaders } from "../src/checks/website.ts";
+import { optedOut } from "../src/config.ts";
+import { Client } from "../src/net/client.ts";
+import { tidy } from "../src/net/tidy.ts";
+import { detectSoftware } from "../src/software/detect.ts";
 import { asText, noticeLink, topFixes, verdict } from "../web/src/lib/copy.ts";
 import { askedFor, mailEnd } from "../web/src/lib/mail.ts";
 
 const report = ((example as unknown as ScanEvent[]).find((e) => e.t === "done") as { report: Report }).report;
-const dmarc = (evidence: string | null, status: Result["status"] = "fix") => ({ status, evidence });
+/** Answers from a small table. Anything else doesn't exist. */
+const dns = (table: Record<string, string[]>) => new Client("preview", async (u) => {
+  const q = new URL(u).searchParams, name = q.get("name")!, type = q.get("type")!;
+  const n = { TXT: 16, MX: 15, A: 1, CAA: 257 }[type] ?? 99, data = table[`${name} ${type}`] ?? [];
+  return new Response(JSON.stringify({ Status: 0, Answer: data.map((d) => ({ type: n, data: type === "TXT" ? `"${d}"` : d })) }));
+});
+const dmarc = async (...records: string[]) => present(await checkDmarc(dns({ "_dmarc.good.nz TXT": records }), "good.nz"));
+const spf = async (table: Record<string, string>) => present(await checkSpf(dns(Object.fromEntries(Object.entries(table).map(([k, v]) => [`${k} TXT`, [v]]))), "good.nz"));
 
 describe("what happens to a fake email", () => {
+  const long = Array.from({ length: 8 }, (_, i) => `mailto:reports${i}@a-rather-long-name-for-reports.example.nz`).join(",");
   it.each([
-    [null, "inbox"], ["v=DMARC1; p=none", "inbox"], ["v=DMARC1; p=quarantine", "junk"], ["v=DMARC1; p=reject", "refused"],
-    ["v=DMARC1; p=REJECT; sp=none", "refused"], ["v=DMARC1; p=reject; pct=20", "partly"], ["v=DMARC1; p=quarantine; t=y", "partly"],
-    ["v=dmarc1 p=reject", "inbox"], ["p=reject; v=DMARC1", "inbox"], ["v=DMARC1; p=reject\nv=DMARC1; p=none", "inbox"], ["v=DMARC1; p=rejct", "inbox"],
-  ])("%s", (record, end) => expect(mailEnd(dmarc(record))).toBe(end));
-  it("never guesses", () => {
+    [["v=DMARC1; p=none"], "inbox"], [["v=DMARC1; p=quarantine"], "junk"], [["v=DMARC1; p=reject"], "refused"], [["v=DMARC1; p=REJECT; sp=none"], "refused"],
+    [["v=DMARC1; p=reject; pct=20"], "partly"], [["v=DMARC1; p=quarantine; t=y"], "partly"], [["v=dmarc1; p=reject"], "inbox"], [["v=DMARC1 p=reject"], "inbox"],
+    [["v=DMARC1; p=reject", "v=DMARC1; p=none"], "inbox"], [["v=DMARC1; p=rejct"], "inbox"], [["v=DMARC1; p=reject; sp=rejct"], "inbox"], [[], "inbox"],
+    [[`v=DMARC1;p=quarantine;rua=${long};pct=25`], "partly"], [[`v=DMARC1; rua=${long}; p=reject`], "refused"],
+  ])("%j", async (records, end) => expect(mailEnd(await dmarc(...records))).toBe(end));
+  it("agrees with the finding", async () => {
+    expect(await dmarc("v=DMARC1; p=reject; sp=rejct")).toMatchObject({ status: "fix", priority: "high" });
+    expect(await dmarc("v=DMARC1; p=reject; np=none")).toMatchObject({ status: "fix", priority: "medium" });
+    expect(await dmarc("v=DMARC1 p=reject")).toMatchObject({ status: "fix", evidence: "v=DMARC1 p=reject" });
+    expect(askedFor(await dmarc("v=DMARC1; p=none"))).toBe("Do nothing, just watch");
+    expect(askedFor(await dmarc())).toBe("No instruction");
     expect(mailEnd(undefined)).toBe("unknown");
-    expect(mailEnd(dmarc("v=DMARC1; p=reject", "unconfirmed"))).toBe("unknown");
-    expect(askedFor(dmarc("v=DMARC1; p=none"))).toBe("Do nothing, just watch");
-    expect(askedFor(dmarc(null))).toBe("No instruction");
+  });
+  it("a sender list that lets everyone in beats any DMARC policy", async () => {
+    const strict = await dmarc("v=DMARC1; p=reject");
+    for (const table of [
+      { "good.nz": "v=spf1 +all" }, { "good.nz": "v=spf1 ip4:0.0.0.0/0 -all" }, { "good.nz": "v=spf1 ip6:::/0 -all" },
+      { "good.nz": "v=spf1 include:x.nz ~all", "x.nz": "v=spf1 +all" }, { "good.nz": "v=spf1 include:x.nz ~all", "x.nz": "v=spf1 include:y.nz -all", "y.nz": "v=spf1 all" },
+      { "good.nz": "v=spf1 redirect=x.nz", "x.nz": "v=spf1 +all" },
+    ] as Record<string, string>[]) {
+      const r = await spf(table);
+      expect(r, JSON.stringify(table)).toMatchObject({ status: "fix", priority: "high", facts: { anyone: true } });
+      expect(mailEnd(strict, r)).toBe("anyone");
+    }
+    for (const table of [{ "good.nz": "v=spf1 ip4:192.0.2.0/24 -all" }, { "good.nz": "v=spf1 include:x.nz ~all", "x.nz": "v=spf1 ip4:192.0.2.1 ~all" }, { "good.nz": "v=spf1 -ip4:0.0.0.0/0 -all" }] as Record<string, string>[]) {
+      const r = await spf(table);
+      expect(r.status, JSON.stringify(table)).toBe("pass");
+      expect(mailEnd(strict, r)).toBe("refused");
+    }
+  });
+  it("knows when a domain takes no email", async () => {
+    expect((await checkMx(dns({ "good.nz MX": ["0 ."] }), "good.nz")).facts).toEqual({ receives: false });
+    expect((await checkMx(dns({}), "good.nz")).facts).toBeUndefined();
+  });
+});
+
+describe("smaller rules from the second review", () => {
+  const page = (headers: Record<string, string>, html: string | null) => {
+    const last = { url: "https://good.nz/", status: 200, headers: new Headers(headers) };
+    return judgeHeaders({ kind: "page", hops: [last], last, html, truncated: false });
+  };
+  const one = (id: string, headers: Record<string, string>, html: string | null = "<p>") => page(headers, html).find((f) => f.id === id)!;
+  it("doesn't claim a page has no limits when it couldn't be read", () => {
+    expect(one("csp", {}, null).status).toBe("unconfirmed");
+    expect(one("csp", {}).status).toBe("fix");
+    expect(one("csp", { "content-security-policy": "default-src 'self'" }, null).status).toBe("pass");
+    expect(one("csp", {}, `<meta http-equiv="Content-Security-Policy" content="default-src 'self'">`).status).toBe("pass");
+  });
+  it("reads an empty frame-ancestors as nobody", () => {
+    for (const v of ["frame-ancestors", "frame-ancestors;", "default-src 'self'; frame-ancestors ; img-src *"]) expect(one("framing", { "content-security-policy": v }).status, v).toBe("pass");
+    expect(one("framing", { "content-security-policy": "frame-ancestors *" }).status).toBe("fix");
+  });
+  it("tells a ban on certificates from a list of who may issue them", async () => {
+    const caa = async (...r: string[]) => (await checkCaa(dns({ "good.nz CAA": r }), "good.nz", "good.nz")).summary;
+    expect(await caa('0 issue ";"')).toContain("not to issue");
+    expect(await caa('0 issue ";"', '0 issue "letsencrypt.org"')).toContain("named who can issue");
+  });
+  it("refuses opted-out names and everything under them", () => {
+    const list = ["shop.example.nz", "good.nz"];
+    expect(["shop.example.nz", "a.shop.example.nz", "good.nz", "www.good.nz"].map((h) => optedOut(h, list))).toEqual([true, true, true, true]);
+    expect(["example.nz", "notgood.nz"].map((h) => optedOut(h, list))).toEqual([false, false]);
+  });
+  it("one borrowed file doesn't hand a site's own PHP to someone else", () => {
+    const find = (html: string) => detectSoftware({ url: "https://good.nz/", headers: new Headers({ "x-powered-by": "PHP/7.4.33" }), html }, { mx: [], ns: [], txt: [], cname: [] }).found.find((d) => d.id === "php")!;
+    expect(find(`<link rel="stylesheet" href="https://cdn.shopify.com/s/files/1/a.css">`).managed).toBe(false);
+    expect(find(`<!-- This is Squarespace. --><link rel="stylesheet" href="/wp-content/themes/x/style.css">`).managed).toBe(false);
+  });
+  it("masks an email address in a generator tag", () => {
+    const { found } = detectSoftware({ url: "https://good.nz/", headers: new Headers(), html: `<meta name="generator" content="Joomla! jane@example.org">` }, { mx: [], ns: [], txt: [], cname: [] });
+    expect(JSON.stringify(found)).toContain("Joomla!");
+    expect(JSON.stringify(found)).not.toContain("jane");
+  });
+  it("cleans names from other people's records before showing them", async () => {
+    const seen: string[] = [];
+    const c = new Client("preview", async () => new Response("{}"), 1000, (n) => seen.push(n.what));
+    await c.dns("jane@bad\u202Eexample.org", "TXT");
+    expect(seen[0]).toBe("TXT ***@badexample.org");
+    expect((await c.dns("a.".repeat(200) + "nz", "TXT")).kind).toBe("none");
+    expect(seen).toHaveLength(2);
   });
 });
 
@@ -32,6 +116,12 @@ describe("the headline", () => {
     ].map((r) => verdict(r));
     expect(all.map((v) => v.title)).toEqual(["One thing to fix first.", "One thing to fix soon.", "Only small things to improve.", "Nothing to fix in what we could see.", "Everything we checked looks right.", "We couldn't check this address properly."]);
     for (const v of all) expect(`${v.title} ${v.line}`).not.toMatch(/\bsecure\b|\bsafe\b|urgent/i);
+  });
+  it("always says what it couldn't check", () => {
+    expect(verdict(made(["fix", "low"], ["unconfirmed", null])).line).toContain("couldn't confirm 1 check.");
+    expect(verdict(made(["pass", null], ["not_available", null])).line).toContain("weren't run in this preview");
+    expect(asText(made(["pass", null], ["not_available", null]), false)).toContain("weren't run in this preview");
+    expect(verdict({ ...made(["unconfirmed", null]), shared: true }).title).toBe("This address belongs to a shared service.");
   });
   it("puts unsupported software ahead of other fixes with the same priority", () => {
     expect(topFixes(report)[0]!.id).toBe("software");

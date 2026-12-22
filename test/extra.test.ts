@@ -36,7 +36,7 @@ describe.each([
     for (const dns of [{}, { "good.nz MX": ["0 ."] }] as Dns[]) {
       const f = await run(dns);
       expect(f.status).toBe("unconfirmed");
-      expect(f.summary).toContain("doesn't receive email");
+      expect(f.summary).toMatch(/doesn't receive email|don't receive email here/);
     }
   });
   it("tidies hostile records before showing them", async () => {

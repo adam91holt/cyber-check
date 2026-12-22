@@ -791,8 +791,8 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
     async pin(n: number) {
       await Promise.all(papers.slice(0, Math.min(n, papers.length)).map((p, i) => tween(0.4, (v) => p.scale.setScalar(Math.max(0.001, v)), back, i * 0.13)));
     },
-    /** The kea goes to the place with the top fix. With nothing to fix, the lamps come on instead. */
-    async finish(look: Station | null) {
+    /** The kea goes to the place with the top fix. When every check passed, the lamps come on instead. */
+    async finish(look: Station | null, clear = false) {
       // One marker per place: the result that most needs attention.
       for (const [k, list] of Object.entries(placed)) {
         const worst = list.find((g) => g.userData.mark === "fix") ?? list.find((g) => g.userData.mark === "unconfirmed") ?? list[0];
@@ -808,6 +808,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
         for (let i = 0; i < 2; i++) await tween(0.24, (v) => { keaBody.rotation.x = Math.sin(v * Math.PI) * 0.6; });
         return;
       }
+      if (!clear) return;
       const a = kea.position.y;
       void tween(0.6, (v) => { lampMats.forEach((m) => { m.emissiveIntensity = v * 0.55; }); }, out);
       if (!reduced) for (let i = 0; i < 2; i++) await tween(0.26, (v) => { kea.position.y = a + Math.sin(v * Math.PI) * 0.22; });

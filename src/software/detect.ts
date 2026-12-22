@@ -3,6 +3,7 @@ import { scanTokens } from "./html.ts";
 import { CNAMES, GENERATORS, LIBRARIES, MAIL, NAMESERVERS, PLATFORM_HOSTS, PLUGINS, PRODUCTS, THEMES, type ProductId } from "./products.ts";
 import type { Confidence, DnsInput, PageInput, RawDetection } from "./types.ts";
 import { compareVersions, parseVersion } from "./versions.ts";
+import { hideEmails } from "../net/tidy.ts";
 
 const MAX_ASSETS = 1000;
 const MAX_GENERATORS = 20;
@@ -10,7 +11,7 @@ const MAX_THIRD_PARTIES = 20;
 const RANK: Record<Confidence, number> = { certain: 0, likely: 1, hint: 2 };
 const HIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\uffff]/g;
 /** These builds have security fixes added by the Linux distribution, and only the web server's header says so. */
-const RED_HAT_STYLE = /\((?:CentOS|Red Hat|Rocky|AlmaLinux|Oracle|Amazon|Fedora)/i;
+const RED_HAT_STYLE = /\((?:CentOS|CloudLinux|Red Hat|Rocky|AlmaLinux|Oracle|Amazon|Fedora)/i;
 
 const SERVERS: Record<string, ProductId> = {
   nginx: "nginx", openresty: "openresty", apache: "apache", "microsoft-iis": "iis", litespeed: "litespeed", openssl: "openssl", php: "php",
@@ -37,7 +38,7 @@ const LIBRARY_FILES = LIBRARIES.map(([id, names, dirs]) => ({
 
 /** Safe to show: one line, no control or direction-changing characters, 120 characters at most. */
 const tidy = (s: string, max = 120) =>
-  s.slice(0, 1000).replace(HIDDEN_CHARS, " ").replace(/\s+/g, " ").trim().slice(0, max).replace(/[\ud800-\udbff]$/, "");
+  hideEmails(s.slice(0, 1000).replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "")).replace(HIDDEN_CHARS, " ").replace(/\s+/g, " ").trim().slice(0, max).replace(/[\ud800-\udbff]$/, "");
 const under = (host: string, suffix: string) => host === suffix || host.endsWith(`.${suffix}`);
 const dnsName = (s: string) => s.trim().toLowerCase().replace(/\.$/, "");
 const own = <T>(table: Record<string, T>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
@@ -180,7 +181,7 @@ function readPage(page: PageInput & { html: string }, f: Findings): string[] {
     if (t.kind === "comment") { readComment(t.text, f); continue; }
     if (t.kind === "raw") { if (t.name === "script") readScript(t.text, f); continue; }
     const { name, attrs } = t;
-    if (name === "base" && !baseSet && attrs.has("href")) { base = resolve(attrs.get("href")) ?? base; baseSet = true; }
+    if (name === "base" && !baseSet && attrs.has("href")) { const b = resolve(attrs.get("href")); if (b && b.href.length <= 1024) base = b; baseSet = true; }
     if (name === "meta" && attrs.get("name")?.toLowerCase() === "generator" && generators++ < MAX_GENERATORS) readGenerator(attrs.get("content") ?? "", "Generator tag", f);
     if (name === "html" && attrs.has("data-wf-site")) f.add("webflow", "likely", "Page tag: data-wf-site");
     if (name === "astro-island") f.add("astro", "likely", "Page tag: astro-island");
@@ -201,9 +202,9 @@ function readPage(page: PageInput & { html: string }, f: Findings): string[] {
     }
     const loads = name === "script" || (name === "link" && rel.some((r) => r === "stylesheet" || r === "preload" || r === "modulepreload"));
     if ((!loads && name !== "img" && name !== "iframe") || assets >= MAX_ASSETS) continue;
+    assets++; // counted even when the address makes no sense, so a page of junk can't keep us busy
     const url = resolve(attrs.get(name === "link" ? "href" : "src"));
     if (!url) continue;
-    assets++;
     const host = url.hostname;
     const ours = org(host) === home;
     if ((name === "script" || name === "iframe") && !ours && thirdParties.size < MAX_THIRD_PARTIES) thirdParties.add(host);
@@ -299,7 +300,9 @@ export function detectSoftware(page: PageInput | null, dns: DnsInput): { found: 
   readDns(dns, f);
   const found = f.all();
   // On a hosted platform, the server and language underneath are the platform's to update too.
-  if (found.some(isPlatform)) {
+  // A site can run its own system and still borrow a file from one of those platforms.
+  const ownSystem = found.some((d) => d.kind === "cms" && !d.managed && d.confidence !== "hint" && !(d.id === "wordpress" && f.get("wordpress-com")));
+  if (!ownSystem && found.some(isPlatform)) {
     for (const d of found) if (d.kind === "server" || d.kind === "language" || d.kind === "framework" || (d.id === "wordpress" && f.get("wordpress-com"))) d.managed = true;
   }
   return { found, thirdParties };
@@ -307,4 +310,4 @@ export function detectSoftware(page: PageInput | null, dns: DnsInput): { found: 
 
 /** A hosted website service that does the updating itself. */
 export const isPlatform = (d: RawDetection): boolean =>
-  d.managed && d.confidence !== "hint" && (d.kind === "builder" || d.kind === "shop" || d.id === "hubspot");
+  d.managed && d.confidence !== "hint" && d.evidence.some((e) => !e.startsWith("File: ")) && (d.kind === "builder" || d.kind === "shop" || d.id === "hubspot");

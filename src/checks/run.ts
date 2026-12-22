@@ -2,6 +2,7 @@ import { LIMITS, RULES_VERSION, type Mode } from "../config.ts";
 import { pickNews } from "../feeds/news.ts";
 import type { Feeds, News } from "../feeds/types.ts";
 import type { Client, DnsAnswer } from "../net/client.ts";
+import { tidy } from "../net/tidy.ts";
 import { detectSoftware } from "../software/detect.ts";
 import type { SoftwareReport } from "../software/types.ts";
 import { assess, softwareFinding } from "../software/versions.ts";
@@ -11,16 +12,19 @@ import { checkMtaSts, checkTlsRpt } from "./email-extra.ts";
 import { checkDkim, checkDmarc, checkMx, checkSpf } from "./email.ts";
 import type { ScanEvent } from "./events.ts";
 import { EXPLAIN } from "./explain.ts";
-import { CHECKS, type Area, type CheckId, type Finding, type Priority, type Status } from "./types.ts";
+import { CHECKS, type Area, type CheckId, type Facts, type Finding, type Priority, type Status } from "./types.ts";
 import { checkWebsite, usablePage, WEBSITE_CHECKS } from "./website.ts";
 
 export interface Result {
   id: CheckId; area: Area; title: string; status: Status; summary: string;
   evidence: string | null; priority: Priority | null; advice: Advice | null;
+  facts: Facts | null;
   explain: { what: string; pass: string; limits: string; analogy: string };
 }
 export interface Report {
   host: string; domain: string; checkedAt: string; rulesVersion: string;
+  /** The address belongs to a shared service, such as github.io, so its settings aren't the visitor's. */
+  shared: boolean;
   mode: Mode; adviceReviewed: boolean; results: Result[];
   software: SoftwareReport | null; news: News; requests: number;
 }
@@ -29,24 +33,12 @@ const ORDER = Object.keys(CHECKS) as CheckId[];
 const STATUS_RANK: Record<Status, number> = { fix: 0, unconfirmed: 1, pass: 2, not_available: 3 };
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
-/**
- * Everything quoted from someone else's records passes through here: hidden characters go, the name part
- * of an email address is masked, and very long pieces are cut.
- */
-export function tidy(text: string, max: number): string {
-  const clean = text
-    .slice(0, max * 4)
-    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, "")
-    .replace(/[^\s@:,;<>"'=/]{1,64}@(?=(?:[a-z0-9-]+\.)+[a-z]{2,})/gi, "***@")
-    .replace(/\S{161,}/g, (long) => `${long.slice(0, 160)}...`);
-  return clean.length > max ? `${clean.slice(0, max)}...` : clean;
-}
-
 export function present(f: Finding): Result {
   return {
     id: f.id, ...CHECKS[f.id], status: f.status, summary: tidy(f.summary, LIMITS.evidenceChars), evidence: f.evidence ? tidy(f.evidence, LIMITS.evidenceChars) : null,
     priority: f.status === "fix" ? (f.priority ?? "medium") : null,
     advice: f.status === "fix" && f.advice ? ADVICE[f.advice] : null,
+    facts: f.facts ?? null,
     explain: EXPLAIN[f.id],
   };
 }
@@ -78,7 +70,10 @@ export async function runChecks(c: Client, host: string, domain: string, opts: R
   const canVisit = c.canVisit(host);
   emit({
     t: "plan", host, domain, softwareRuns: canVisit,
-    checks: ORDER.map((id) => ({ id, ...CHECKS[id], runs: CHECKS[id].area === "website" ? canVisit : !shared })),
+    checks: ORDER.map((id) => {
+      const web = CHECKS[id].area === "website";
+      return { id, ...CHECKS[id], runs: web ? canVisit : !shared, ...(web ? (canVisit ? {} : { why: "preview" as const }) : shared ? { why: "shared" as const } : {}) };
+    }),
   });
 
   const results: Result[] = [];
@@ -117,7 +112,7 @@ export async function runChecks(c: Client, host: string, domain: string, opts: R
   const news: News = feeds ? pickNews(stack?.items ?? [], feeds) : { related: [], general: [], sources: [] };
   emit({ t: "news", news, ms: ms() });
   const report: Report = {
-    host, domain, checkedAt: now.toISOString(), rulesVersion: RULES_VERSION, mode,
+    host, domain, checkedAt: now.toISOString(), rulesVersion: RULES_VERSION, shared, mode,
     adviceReviewed: ADVICE_REVIEWED, results: sortResults(results), software: stack, news, requests: c.requests,
   };
   emit({ t: "done", report, ms: ms() });

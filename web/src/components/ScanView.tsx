@@ -69,7 +69,7 @@ export function ScanView({ feed, tick, shown, host, example, stage, onSkip, onCa
         <div className="px-5 pt-5 lg:px-7 lg:pt-7">
           <div className="flex items-baseline justify-between">
             <h2 className="font-sans text-base font-semibold tracking-normal text-ink">Checking</h2>
-            <p className="text-sm tabular-nums text-muted">{total ? `${doneCount} of ${total}` : "Starting"}</p>
+            <p className="text-sm tabular-nums text-muted">{total ? `${doneCount} of ${total}` : plan ? "Nothing to check" : "Starting"}</p>
           </div>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full origin-left rounded-full bg-blue transition-transform duration-500 ease-soft" style={{ transform: `scaleX(${total ? doneCount / total : 0.03})` }} /></div>
         </div>
@@ -87,7 +87,7 @@ export function ScanView({ feed, tick, shown, host, example, stage, onSkip, onCa
                       <li key={c.id} data-now={now || undefined} className={cn("flex items-center gap-3 py-1.5 text-[.95rem] leading-snug", !c.runs && "opacity-60")}>
                         <Dot r={r} busy={now && c.runs} />
                         <span className={cn("flex-1", r || now ? "text-ink" : "text-muted")}>{c.title}</span>
-                        <span className="shrink-0 text-[.8125rem] font-semibold text-muted">{!c.runs ? "Not in preview" : r ? statusLabel(r) : ""}</span>
+                        <span className="shrink-0 text-[.8125rem] font-semibold text-muted">{!c.runs ? (c.why === "shared" ? "Not yours to set" : "Not in preview") : r ? statusLabel(r) : ""}</span>
                       </li>
                     );
                   })}

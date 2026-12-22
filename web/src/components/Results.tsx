@@ -200,7 +200,7 @@ export function Results({ report, example, took, reduced, scene, preview, onAgai
 
         {(missing.length > 0 || !report.adviceReviewed) && (
           <div className="shell space-y-3 pt-8 [&>p]:rounded-2xl [&>p]:bg-pale [&>p]:px-5 [&>p]:py-4 [&>p]:text-ink">
-            {missing.length > 0 && <p><strong className="font-semibold">Website and software checks weren't run.</strong> This preview only opens {preview}. Your email and domain results below are real.</p>}
+            {missing.length > 0 && <p><strong className="font-semibold">Website and software checks weren't run.</strong> This preview only opens {preview}.{!report.shared && " Your email and domain results below are real."}</p>}
             {!report.adviceReviewed && <p><strong className="font-semibold">This is an early version.</strong> A security specialist hasn't reviewed the fix advice yet, so talk to whoever runs your website or email before changing anything.</p>}
           </div>
         )}
@@ -218,7 +218,7 @@ export function Results({ report, example, took, reduced, scene, preview, onAgai
             const good = ran.filter((r) => r.status === "pass").length;
             return (
               <Section key={a.id} id={a.id} tint={i % 2 === 0} title={a.question} lead={ran.length ? `${a.name}: ${good} of ${ran.length} checks passed.` : undefined}>
-                {a.id === "email" && ownEmail && <div className="mb-4"><MailFlow results={report.results} reduced={reduced} /></div>}
+                {a.id === "email" && ownEmail && !report.shared && <div className="mb-4"><MailFlow results={report.results} reduced={reduced} /></div>}
                 {ran.length ? <Area list={ran} ranks={ranks} />
                   : <Card className="p-6 sm:p-9"><h3 className="text-2xl">Not checked in this preview</h3><p className="mt-2 max-w-2xl">These {list.length} checks need us to open the homepage, and this preview only opens {preview}. They'll run for every address once the site is live.</p></Card>}
               </Section>

@@ -45,21 +45,33 @@ export const count = (r: Report) => {
   return { fixes: by("fix"), unsure: by("unconfirmed"), passes: by("pass"), missing: by("not_available") };
 };
 
-/** The headline is chosen by rule, and never says a site is secure. */
+/** The headline is chosen by rule, and never says a site is secure. It always owns up to what we couldn't check. */
 export function verdict(r: Report): { title: string; line: string } {
+  const { title, line } = headline(r);
+  const { unsure, missing, passes, fixes } = count(r);
+  const own = unsure.filter((x) => !(r.shared && x.area !== "website")); // a shared service's settings aren't a gap in the check
+  const gaps = [
+    own.length && (fixes.length || passes.length) ? `We couldn't confirm ${plural(own.length, "check")}.` : "",
+    missing.length ? "The website and software checks weren't run in this preview." : "",
+  ];
+  return { title, line: [line, ...gaps].filter(Boolean).join(" ") };
+}
+
+function headline(r: Report): { title: string; line: string } {
   const { fixes, unsure, passes } = count(r);
+  if (r.shared && !fixes.length && !passes.length) return { title: "This address belongs to a shared service.", line: "Its email and domain settings are the service's, not yours. If you have your own domain, check that instead." };
   const high = fixes.filter((f) => f.priority === "high").length;
   const medium = fixes.filter((f) => f.priority === "medium").length;
   if (high) return { title: high === 1 ? "One thing to fix first." : `${high} things to fix first.`, line: fixes.length > high ? `Then ${plural(fixes.length - high, "smaller improvement")} when you have time.` : "Everything else we could see can wait." };
   if (medium) return { title: medium === 1 ? "One thing to fix soon." : `${medium} things to fix soon.`, line: fixes.length > medium ? `Then ${fixes.length - medium} more that would be nice to have.` : "Plan it for the next few weeks, or sooner if the advice says so." };
   if (fixes.length) return { title: "Only small things to improve.", line: `${plural(fixes.length, "small improvement")} would be nice to have.` };
   if (!passes.length) return { title: "We couldn't check this address properly.", line: "None of the checks gave a clear answer, so this doesn't tell you whether anything is wrong. Try again later." };
-  if (unsure.length) return { title: "Nothing to fix in what we could see.", line: `We couldn't confirm ${plural(unsure.length, "check")}, so have a look at those.` };
+  if (unsure.length) return { title: "Nothing to fix in what we could see.", line: "" };
   return { title: "Everything we checked looks right.", line: "That covers public settings only. The ten questions cover the rest." };
 }
 
 export function asText(d: Report, example: boolean): string {
-  const out = [`${example ? "EXAMPLE REPORT, not a real organisation\n" : ""}Free cyber check for ${d.host}`, `Checked ${nzTime(d.checkedAt)}, New Zealand time. Rules version ${d.rulesVersion}`, "", verdict(d).title, ""];
+  const out = [`${example ? "EXAMPLE REPORT, not a real organisation\n" : ""}Free cyber check for ${d.host}`, `Checked ${nzTime(d.checkedAt)}, New Zealand time. Rules version ${d.rulesVersion}`, "", `${verdict(d).title} ${verdict(d).line}`, ""];
   const first = topFixes(d);
   if (first.length > 1) out.push("DO THESE FIRST", ...first.map((r, i) => `${i + 1}. ${r.title}`), "");
   for (const r of d.results) {

@@ -2,6 +2,15 @@ export type Status = "pass" | "fix" | "unconfirmed" | "not_available";
 export type Priority = "high" | "medium" | "low";
 export type Area = "email" | "website" | "domain";
 
+/** What a domain asks other mail systems to do with an email that fakes its exact address. */
+export type MailEnd = "inbox" | "partly" | "junk" | "refused" | "unknown";
+/** Worked out from the full records, so the pictures never have to guess from shortened text. */
+export interface Facts {
+  /** DMARC. */ fakes?: MailEnd; /** DMARC is only watching. */ watching?: boolean;
+  /** SPF lets every sender in the world through. */ anyone?: boolean;
+  /** MX. False when the domain says it takes no email. */ receives?: boolean;
+}
+
 /** What a rule found. The wording for fixing it lives in advice.ts. */
 export interface Finding {
   id: CheckId;
@@ -9,6 +18,7 @@ export interface Finding {
   summary: string;
   evidence?: string;
   priority?: Priority;
+  facts?: Facts;
   /** Key in ADVICE. Required for "fix". */
   advice?: AdviceId;
 }
@@ -36,7 +46,7 @@ export const CHECKS = {
 export type CheckId = keyof typeof CHECKS;
 
 export type AdviceId =
-  | "spf-add" | "spf-merge" | "spf-ending" | "spf-lookups" | "spf-broken" | "spf-syntax" | "spf-after-all" | "spf-redirect"
+  | "spf-add" | "spf-merge" | "spf-ending" | "spf-lookups" | "spf-broken" | "spf-syntax" | "spf-after-all" | "spf-open" | "spf-redirect"
   | "dmarc-add" | "dmarc-merge" | "dmarc-policy" | "dmarc-enforce" | "dmarc-partial" | "dmarc-subdomains"
   | "dkim-weak" | "mx-broken" | "https-downgrade" | "redirect-add" | "hsts-add" | "hsts-longer"
   | "framing-add" | "nosniff-add" | "csp-add"

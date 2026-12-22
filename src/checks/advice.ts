@@ -67,7 +67,7 @@ const DMARC_ROLLOUT: Setup[] = [
 // ---------- Website settings ----------
 
 const HTTPS_SETUPS: Setup[] = [
-  { name: "Cloudflare", url: "https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/", steps: ["In the Cloudflare dashboard, open SSL/TLS and check the encryption mode isn't Off.", "Open Edge Certificates and turn on Always Use HTTPS.", "Don't also set up a redirect on your web server. The two can send visitors round in circles."] },
+  { name: "Cloudflare", url: "https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/", steps: ["In the Cloudflare dashboard, open SSL/TLS and check the encryption mode. Full (strict) is the one to aim for, once your web host has a valid certificate of its own. Flexible and Off aren't secure all the way.", "Open Edge Certificates and turn on Always Use HTTPS.", "Don't also set up a redirect on your web server. The two can send visitors round in circles."] },
   { name: "WordPress", url: "https://make.wordpress.org/core/2021/02/22/improved-https-detection-and-migration-in-wordpress-5-7/", steps: ["Ask your web host to make sure your security certificate is working.", "In WordPress, open Tools, then Site Health, and look for the HTTPS status.", "If it offers a button to switch your site to HTTPS, use it. It changes both of your site's addresses, and undoes the change if it doesn't work.", "If the http address still opens afterwards, ask your host to add a permanent redirect to https."] },
   { name: "Squarespace", url: "https://support.squarespace.com/hc/en-us/articles/205815898", steps: ["Open the SSL panel for your site.", "Under Security preference, choose Secure, and tick HSTS Secure.", "Save. It can take up to 48 hours."] },
   { name: "Shopify", url: "https://help.shopify.com/en/manual/domains/managing-domains/secure-connections", steps: ["Shopify sends visitors to https by itself once your domain is connected properly.", "Check that your domain shows as Connected in Shopify. After you connect it, this can take up to 48 hours."] },
@@ -118,6 +118,13 @@ export const ADVICE: Record<AdviceId, Advice> = {
     seriousness: "Worth fixing soon. If your record ends in +all, fix it now, because that says anyone may send as you.",
     steps: ["Check the list covers every service that sends email for you.", "Make the last part of the record: ~all", "Once your real email is arriving fine, consider: -all"],
     who: DNS_PERSON, guide: EMAIL_GUIDE, setups: SPF_SETUPS, recheck: EMAIL_RECHECK,
+  },
+  "spf-open": {
+    why: "Any sender in the world matches that part, so the rest of the list makes no difference.",
+    example: "Someone adds a range that covers every internet address to get one stubborn printer sending email. It works, but now anyone's email passes the same check, including a scammer's.",
+    seriousness: "Serious, because it can make fakes look genuine to other mail systems. Fix it this week.",
+    steps: ["Find the entry shown above and work out what it was added for.", "Replace it with the exact text from that service's help pages, or the one address that needs it.", "If it leads to someone else's list, tell them it allows everyone, and remove it if you don't need them.", TEST_SENDERS],
+    who: DNS_PERSON, setups: SPF_SETUPS, recheck: EMAIL_RECHECK,
   },
   "spf-lookups": {
     why: "SPF allows at most 10 lookups. Past that, mail systems can treat the whole record as broken.",
@@ -180,7 +187,7 @@ export const ADVICE: Record<AdviceId, Advice> = {
     why: "The record is there but doesn't contain a policy mail systems will recognise.",
     example: "A volunteer sets up the record from memory and types \"p=block\", which isn't one of the choices. Everyone thinks fake email is being stopped, but mail systems may ignore the instruction.",
     seriousness: "Serious, because it looks finished but may be doing nothing. It's usually a small edit.",
-    steps: ["Make sure the record starts with v=DMARC1 in capitals, then has a policy: p=none, p=quarantine or p=reject.", "Start with p=none if you aren't sure all your real email passes."],
+    steps: ["Make sure the record starts with v=DMARC1; with capitals and the semicolon, then has a policy: p=none, p=quarantine or p=reject.", "If it has an sp= part, that has to be one of the same three words.", "Start with p=none if you aren't sure all your real email passes."],
     who: DNS_PERSON, setups: DMARC_ROLLOUT, recheck: DNS_RECHECK,
   },
   "dmarc-enforce": {
@@ -201,7 +208,7 @@ export const ADVICE: Record<AdviceId, Advice> = {
     why: "Someone could still send fake email from a made-up address like accounts@pay.yourdomain.",
     example: "A customer gets an invoice from accounts@pay.yourdomain. That address never existed, but it looks official, and your policy says to let it through. Scammers do look for gaps like this, though plain copies of your main address are more common.",
     seriousness: "Moderate. Your main address is covered, so fix this in the next few weeks.",
-    steps: ["Check whether you send real email from any subdomains, and that it passes.", "Then remove the sp=none setting, so subdomains follow your main policy."],
+    steps: ["Check whether you send real email from any subdomains, and that it passes.", "Then remove the sp=none or np=none setting, so subdomains follow your main policy."],
     who: DNS_PERSON, recheck: EMAIL_RECHECK,
   },
   "dkim-weak": {

@@ -62,6 +62,6 @@ export function pickNews(items: Detected[], feeds: Feeds, now: Date = new Date()
     .filter((a: Article) => (a.product === null || a.source === SOURCES.ncsc.name) && a.published >= daysAgo(now, GENERAL.days) && !shown.has(a.url))
     .sort(newestFirst)
     .slice(0, GENERAL.max)
-    .map((a) => { const own = items.find((i) => i.id === a.product); return own ? { ...a, title: plainTitle(a.title, own.name) } : a; });
+    .map((a) => { const own = items.find((i) => i.id === a.product || a.title.toLowerCase().includes(i.name.toLowerCase())); return own ? { ...a, title: plainTitle(a.title, own.name) } : a; });
   return { related, general, sources: feeds.sources };
 }

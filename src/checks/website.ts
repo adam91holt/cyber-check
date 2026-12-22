@@ -12,6 +12,8 @@ const trail = (v: Visit) => v.hops.map((h) => `${h.status} ${h.url.split("?")[0]
 
 function why(v: Visit): string {
   if (v.kind === "no-address") return "We couldn't find a website at this address.";
+  if (v.kind === "refused" && v.odd) return "The site sent us on to an unusual kind of web address, so we didn't follow it.";
+  if (v.kind === "error" && v.loop) return "The site kept sending us from one address to another, so we stopped. Visitors may have the same problem.";
   if (v.kind === "refused") return "The address points somewhere that isn't on the public internet, so we didn't visit it.";
   return "We couldn't connect. The site may be down, slow or blocking automated visits.";
 }
@@ -68,13 +70,13 @@ function judgeHsts(h: Headers): Finding {
 
 function judgeFraming(h: Headers): Finding {
   const csp = h.get("content-security-policy") ?? "";
-  const ancestors = /(?:^|[;,])\s*frame-ancestors\s+([^;,]+)/i.exec(csp)?.[1]?.trim();
+  const ancestors = /(?:^|[;,])\s*frame-ancestors(?=[\s;,]|$)([^;,]*)/i.exec(csp)?.[1]?.trim();
   const xfo = h.get("x-frame-options");
-  // Browsers use frame-ancestors and ignore X-Frame-Options when both are present.
+  // An empty list means nobody may. Browsers use frame-ancestors and ignore X-Frame-Options when both are present.
   const ok = ancestors !== undefined
     ? !ancestors.split(/\s+/).some((s) => s === "*" || /^https?:$/i.test(s))
     : /^(deny|sameorigin)$/i.test([...new Set((xfo ?? "").toLowerCase().split(",").map((s) => s.trim()))].join());
-  const evidence = ancestors !== undefined ? `frame-ancestors ${ancestors}` : xfo ? `X-Frame-Options: ${xfo}` : undefined;
+  const evidence = ancestors !== undefined ? `frame-ancestors ${ancestors || "(empty)"}` : xfo ? `X-Frame-Options: ${xfo}` : undefined;
   if (ok) return { id: "framing", status: "pass", summary: "Other websites can't freely load yours inside theirs.", evidence: evidence! };
   return { id: "framing", status: "fix", priority: "medium", advice: "framing-add", summary: "Any other website can load yours inside theirs.", ...(evidence ? { evidence } : {}) };
 }
@@ -102,6 +104,7 @@ function judgeCsp(h: Headers, html: string | null): Finding {
   if (limitsLoading(value)) {
     return { id: "csp", status: "pass", summary: "Your site limits what its pages can load. We don't judge how strict the limits are.", evidence: value! };
   }
+  if (html === null) return { id: "csp", status: "unconfirmed", summary: "The page's headers don't set any limits. A page can also set them inside itself, and we couldn't read yours." };
   return { id: "csp", status: "fix", priority: "low", advice: "csp-add", summary: "Your pages don't limit what they can load.", ...(value ? { evidence: value } : {}) };
 }
 
