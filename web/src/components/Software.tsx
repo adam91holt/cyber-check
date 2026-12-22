@@ -30,8 +30,8 @@ function Product({ s, i }: { s: Detected; i: number }) {
   return (
     <m.li initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-40px" }} transition={{ delay: Math.min(i % 4, 3) * 0.05, duration: 0.4 }}>
       <Card className="flex h-full flex-col gap-3.5 p-5 sm:p-7">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0"><p className="text-[.875rem] text-muted">{KIND[s.kind]}</p><h4 className="text-2xl [overflow-wrap:anywhere]">{s.name}</h4></div>
+        <div className="flex flex-col-reverse items-start gap-x-3 gap-y-2 min-[26rem]:flex-row min-[26rem]:justify-between">
+          <div className="min-w-0"><p className="text-[.875rem] text-muted">{KIND[s.kind]}</p><h3 className="text-2xl [overflow-wrap:anywhere]">{s.name}</h3></div>
           <Badge tone={TONE[st.tone]}>{stateLabel(s)}</Badge>
         </div>
         <Versions s={s} />
@@ -47,7 +47,7 @@ function Row({ s }: { s: Detected }) {
   const st = STATE[s.state];
   return (
     <li className="py-3.5">
-      <div className="flex items-baseline justify-between gap-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
         <p className="min-w-0 [overflow-wrap:anywhere]"><span className="font-semibold text-ink">{s.name}</span>{s.version && <span className="tabular-nums text-ink"> {s.version}</span>} <span className="text-[.875rem] text-muted">{KIND[s.kind]}</span></p>
         <Badge tone={TONE[st.tone]} className="shrink-0">{stateLabel(s)}</Badge>
       </div>
@@ -88,7 +88,7 @@ export function SoftwareSection({ s, preview }: { s: SoftwareReport | null; prev
       ) : (
         <>
           {!s.pageRead && <div className="mb-4"><Empty title="We couldn't read your homepage">This list comes from other public signs only, so it's missing whatever the page would have shown.</Empty></div>}
-          {act.length > 0 && <ul className={cn("mb-4 grid gap-4", act.length > 1 && "md:grid-cols-2", act.length % 3 === 0 && "lg:grid-cols-3")}>{act.map((x, i) => <Product key={x.id} s={x} i={i} />)}</ul>}
+          {act.length > 0 && <ul className={cn("mb-4 grid gap-4", act.length > 1 && "md:grid-cols-2", act.length % 3 === 0 && "lg:grid-cols-3", "md:max-lg:[&>li:last-child:nth-child(odd)]:col-span-2")}>{act.map((x, i) => <Product key={x.id} s={x} i={i} />)}</ul>}
           <Card className="overflow-hidden">
             {rest.length > 0 && <div className="px-4 pt-5 sm:px-7 sm:pt-7"><h3 className="text-2xl">{act.length ? "Everything else we recognised" : "What we recognised"}</h3><ul className="mt-2 grid gap-x-12 divide-y divide-line lg:grid-cols-2 lg:divide-y-0 lg:[&>li]:border-t lg:[&>li]:border-line">{rest.map((x) => <Row key={x.id} s={x} />)}</ul></div>}
             {services.length > 0 && (

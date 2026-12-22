@@ -7,12 +7,13 @@ import { Button, cn } from "./ui.tsx";
 
 export interface Config { mode: string; previewSites: string[] }
 
-export function Header() {
+/** "How it works" is part of the landing page, so it only appears there. */
+export function Header({ home }: { home: boolean }) {
   return (
     <header className="screen shell relative z-20 flex items-center justify-between py-5">
       <a href="https://thecolab.ai/" className="block rounded-lg"><img src="/assets/logo-320.png" width="122" height="42" alt="The Colab" /></a>
       <nav aria-label="Main" className="flex items-center gap-1 text-[.95rem] font-medium text-ink sm:gap-2">
-        <a className="hidden rounded-full px-4 py-2.5 hover:bg-white sm:block" href="#how">How it works</a>
+        {home && <a className="hidden rounded-full px-4 py-2.5 hover:bg-white sm:block" href="#how">How it works</a>}
         <a className="rounded-full px-4 py-2.5 hover:bg-white" href="#questions">Ten questions</a>
         <a className="hidden rounded-full px-4 py-2.5 hover:bg-white sm:block" href="https://thecolab.ai/for-good/">For Good</a>
       </nav>
@@ -102,14 +103,14 @@ function Step({ step, i, onSeen }: { step: (typeof STEPS)[number]; i: number; on
   return (
     <li ref={ref} className="flex min-h-svh items-end pb-8 lg:items-center lg:pb-0">
       <m.div initial={{ opacity: 0, y: 36 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ amount: 0.35 }} transition={{ duration: 0.6, ease: [0.2, 0.8, 0.2, 1] }}
-        className="w-full rounded-[1.75rem] bg-white p-6 shadow-lift sm:p-9 lg:w-[29rem]">
+        className="w-full rounded-[1.75rem] bg-white p-6 shadow-lift sm:p-9 stubby:p-5 lg:w-[29rem]">
         <p className="kicker">{step.name}</p>
-        <h3 className="mt-2 text-3xl sm:text-[2.6rem]">{step.title}</h3>
-        <p className="mt-3 sm:text-lg">{step.text}</p>
-        <ul className="mt-5 space-y-2.5">
+        <h3 className="mt-2 text-3xl sm:text-[2.6rem] stubby:text-2xl">{step.title}</h3>
+        <p className="mt-3 sm:text-lg stubby:mt-2 stubby:text-[.95rem] stubby:leading-snug">{step.text}</p>
+        <ul className="mt-5 space-y-2.5 stubby:hidden">
           {step.points.map((p) => <li key={p} className="flex gap-3 text-ink"><Check aria-hidden className="mt-1 size-5 shrink-0 text-blue" strokeWidth={2.4} />{p}</li>)}
         </ul>
-        <div aria-hidden className="mt-7 flex gap-1.5">{STEPS.map((_, k) => <span key={k} className={cn("h-1.5 rounded-full", k === i ? "w-8 bg-blue" : "w-1.5 bg-line")} />)}</div>
+        <div aria-hidden className="mt-7 flex gap-1.5 stubby:mt-4">{STEPS.map((_, k) => <span key={k} className={cn("h-1.5 rounded-full", k === i ? "w-8 bg-blue" : "w-1.5 bg-line")} />)}</div>
       </m.div>
     </li>
   );

@@ -7,7 +7,7 @@ import type { Result } from "../../../src/checks/run.ts";
 import { AREAS, statusLabel } from "../lib/copy.ts";
 import type { Shown } from "../lib/director.ts";
 import type { Feed } from "../lib/scan.ts";
-import { Button, cn } from "./ui.tsx";
+import { Button, cn, Host } from "./ui.tsx";
 
 type Plan = Extract<ScanEvent, { t: "plan" }>;
 const DOT = { pass: ["bg-verified text-white", Check], fix: ["bg-blue text-white", Wrench], unconfirmed: ["bg-muted text-white", CircleHelp], not_available: ["bg-line text-muted", CircleHelp] } as const;
@@ -19,14 +19,21 @@ function Dot({ r, busy }: { r: Result | undefined; busy: boolean }) {
 }
 
 /** The words that go with the moving scene. This list is the real thing for anyone using a screen reader. */
-export function ScanView({ feed, tick, shown, host, example, stage, onSkip, onCancel }: {
-  feed: Feed; tick: number; shown: Shown; host: string; example: boolean; /** The miniature is on screen, so leave room for it. */ stage: boolean; onSkip: () => void; onCancel: () => void;
+export function ScanView({ feed, tick, shown, host, example, stage, onHeader, onSkip, onCancel }: {
+  feed: Feed; tick: number; shown: Shown; host: string; example: boolean; /** The miniature is on screen, so leave room for it. */ stage: boolean; /** How far down the name reaches, so the miniature can start below it. */ onHeader: (px: number) => void; onSkip: () => void; onCancel: () => void;
 }) {
   const [plan, setPlan] = useState<Plan | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { title.current?.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: "instant" }); }, []);
   useEffect(() => { let on = true; feed.plan.promise.then((p) => { if (on) setPlan(p); }).catch(() => {}); return () => { on = false; }; }, [feed]);
+  useEffect(() => {
+    const el = title.current!, tell = () => onHeader(el.getBoundingClientRect().bottom + scrollY);
+    const watch = new ResizeObserver(tell);
+    watch.observe(el);
+    addEventListener("resize", tell);
+    return () => { watch.disconnect(); removeEventListener("resize", tell); };
+  }, []);
   // Follows along inside the list only. It never moves the page itself.
   useEffect(() => {
     const box = list.current, now = box?.querySelector<HTMLElement>("[data-now]");
@@ -44,7 +51,7 @@ export function ScanView({ feed, tick, shown, host, example, stage, onSkip, onCa
       <div className="shell flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-4 lg:flex-nowrap lg:items-start lg:pt-7">
         <div className="order-last w-full min-w-0 lg:order-none lg:w-auto">
           {example && <p className="mb-1.5 hidden rounded-full bg-ink px-3 py-1 text-sm font-semibold text-white lg:inline-block">Example: a made-up organisation</p>}
-          <h1 ref={title} tabIndex={-1} className={cn("line-clamp-2 pb-1 outline-none [overflow-wrap:anywhere]", name.length > 26 ? "text-xl sm:text-3xl lg:text-4xl" : "text-[1.75rem] sm:text-5xl")}>{name}</h1>
+          <h1 ref={title} tabIndex={-1} className={cn("line-clamp-4 pb-1 outline-none [overflow-wrap:anywhere]", name.length > 40 ? "text-lg sm:text-2xl" : name.length > 26 ? "text-xl sm:text-3xl lg:text-4xl" : "text-[1.75rem] sm:text-5xl")}><Host name={name} /></h1>
         </div>
         <p className={cn("rounded-full px-3 py-1 text-sm font-semibold lg:hidden", example ? "bg-ink text-white" : "text-muted")}>{example ? "Example" : "Checking"}</p>
         <div className="flex shrink-0 gap-2 lg:mr-[25.5rem]">
@@ -53,7 +60,7 @@ export function ScanView({ feed, tick, shown, host, example, stage, onSkip, onCa
         </div>
       </div>
 
-      {stage && <div className="min-h-0 flex-[1.15] short:h-44 short:flex-none lg:hidden" />}
+      {stage && <div className="min-h-0 flex-[1.15] short:h-28 short:flex-none lg:hidden" />}
 
       <div className="shell relative z-10 my-3 lg:absolute lg:bottom-9 lg:left-[max(1.25rem,calc((100vw-1240px)/2))] lg:mb-0 lg:w-auto lg:max-w-[calc(100vw-30rem)]">
         <AnimatePresence mode="wait" initial={false}>

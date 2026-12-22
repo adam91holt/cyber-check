@@ -69,13 +69,13 @@ export async function direct({ feed, scene, show, skipped, reduced, signal }: Di
     await Promise.all([act((d) => d.go(area as Station)), pause(500)]);
     void act((d) => d.sweep(area as Station));
     await pause(400);
-    for (const c of checks) {
+    for (const [i, c] of checks.entries()) {
       show({ current: c.id });
       const r = await feed.result(c.id).promise;
       stop();
       revealed.set(c.id, r);
       show({ revealed: new Map(revealed) });
-      void act((d) => d.mark(area as Station, r.status as Mark));
+      void act((d) => d.mark(area as Station, r.status as Mark, i, checks.length));
       // Passes go by quickly. Anything to fix gets its own moment and its own words.
       if (r.status === "fix") { show({ caption: `To fix: ${r.title}` }); await pause(r.priority === "low" ? 620 : 1000); }
       else await pause(r.status === "pass" ? 130 : 320);

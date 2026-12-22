@@ -35,7 +35,7 @@ export function Questions() {
 
   return (
     <section id="questions" aria-labelledby="questions-title" className="screen relative z-10 bg-pale py-14 sm:py-24">
-      <div className="shell grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:items-center lg:gap-20">
+      <div className="shell grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:items-start lg:gap-20">
         <div>
           <h2 id="questions-title" className="text-4xl sm:text-6xl">Now the part we can't see.</h2>
           <p className="mt-6 max-w-md text-lg">Most trouble starts with passwords, updates and people being tricked. Ten quick questions turn that into a short to-do list.</p>

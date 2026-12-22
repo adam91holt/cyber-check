@@ -21,10 +21,10 @@ const useReduced = () => {
   return on;
 };
 const wide = (w: number) => w >= 1024;
-const INSETS: Record<"home" | "story" | "scan" | "results", (w: number, h: number) => Inset> = {
+const INSETS: Record<"home" | "story" | "scan" | "results", (w: number, h: number, head: number) => Inset> = {
   home: (w, h) => (wide(w) ? { left: w * 0.43, right: -w * 0.03, top: 30 } : { top: 80, bottom: h - (h <= 700 ? 226 : 292) }),
   story: (w, h) => (wide(w) ? { left: w * 0.42 } : { top: 20, bottom: h * 0.5 }),
-  scan: (w, h) => (wide(w) ? { right: 410, top: 150, bottom: 84 } : { top: 122, bottom: h * 0.52 }),
+  scan: (w, h, head) => (wide(w) ? { right: 410, top: head + 28, bottom: 84 } : { top: head + 12, bottom: h <= 560 ? h - head - 124 : h * 0.38 }),
   results: (w, h) => (wide(w) ? { left: w * 0.5, right: 48, top: 70 } : { top: 66, bottom: h - (h <= 700 ? 226 : 292) }),
 };
 const nextTask = () => new Promise((r) => setTimeout(r));
@@ -42,6 +42,7 @@ export function App() {
   const [heroSeen, setHeroSeen] = useState(true);
   const [pastStory, setPastStory] = useState(false);
   const [allowed, setAllowed] = useState(false);
+  const [head, setHead] = useState(120);
   const [sceneReady, setSceneReady] = useState(false);
   const ticked = useRef(false);
   const stop = useRef<AbortController | null>(null);
@@ -130,14 +131,15 @@ export function App() {
   const skip = () => { skipped.current = true; scene.current?.skip(); };
 
   const mode = view.name === "home" ? (spot === "home" ? "home" : "story") : view.name;
+  const inset = useCallback((w: number, h: number) => INSETS[mode](w, h, head), [mode, head]);
   const hidden = view.name === "home" ? pastStory : view.name === "results" ? !heroSeen : false;
   const preview = config?.previewSites[0] ?? "thecolab.ai";
 
   return (
     <LazyMotion features={domAnimation} strict><MotionConfig reducedMotion={reduced ? "always" : "never"}>
       <a href="#main" className="screen sr-only z-50 rounded-full bg-ink px-5 py-3 font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to the content</a>
-      <Stage scene={scene} reduced={reduced} inset={INSETS[mode]} hidden={hidden} still={view.name === "home"} scrolls={mode === "home" || mode === "results"} ready={sceneReady} setReady={setSceneReady} />
-      {view.name !== "scan" && <Header />}
+      <Stage scene={scene} reduced={reduced} inset={inset} hidden={hidden} still={view.name === "home"} scrolls={mode === "home" || mode === "results"} ready={sceneReady} setReady={setSceneReady} />
+      {view.name !== "scan" && <Header home={view.name === "home"} />}
       <main id="main">
         {view.name === "home" && (
           <>
@@ -148,7 +150,7 @@ export function App() {
             <Questions />
           </>
         )}
-        {view.name === "scan" && <ScanView feed={view.feed} tick={tick} shown={shown} host={view.host} example={view.example} stage={sceneReady} onSkip={skip} onCancel={home} />}
+        {view.name === "scan" && <ScanView feed={view.feed} tick={tick} shown={shown} host={view.host} example={view.example} stage={sceneReady} onHeader={setHead} onSkip={skip} onCancel={home} />}
         {view.name === "results" && (
           <>
             <Results report={view.report} example={view.example} took={view.took} reduced={reduced} scene={sceneReady ? scene : null} preview={preview} onAgain={home} onHeroSeen={setHeroSeen} />

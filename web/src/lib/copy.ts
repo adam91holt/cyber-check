@@ -74,7 +74,7 @@ function headline(r: Report): { title: string; line: string } {
 export function asText(d: Report, example: boolean): string {
   const out = [`${example ? "EXAMPLE REPORT, not a real organisation\n" : ""}Free cyber check for ${d.host}`, `Checked ${nzTime(d.checkedAt)}, New Zealand time. Rules version ${d.rulesVersion}`, "", `${verdict(d).title} ${verdict(d).line}`, ""];
   const first = topFixes(d);
-  if (first.length > 1) out.push("DO THESE FIRST", ...first.map((r, i) => `${i + 1}. ${r.title}`), "");
+  if (first.length > 1) out.push(onlySmall(d) ? "IF YOU HAVE TIME" : "DO THESE FIRST", ...first.map((r, i) => `${i + 1}. ${r.title}`), "");
   for (const r of d.results) {
     out.push(`[${statusLabel(r)}] ${r.title}`, r.summary);
     if (r.evidence) out.push(`What we saw: ${r.evidence.replaceAll("\n", " | ")}`);
@@ -95,12 +95,15 @@ export function asText(d: Report, example: boolean): string {
   return out.join("\n");
 }
 
-/** Up to three things to start with. Within a priority, software nobody updates any more comes first, because it gets worse with time. */
+/** Nothing here needs doing soon, so the report shouldn't push. */
+export const onlySmall = (r: Report): boolean => r.results.every((x) => x.status !== "fix" || x.priority === "low");
+
+/** Up to three things to start with. DNSSEC stays out unless it's broken, because its own advice says it can wait. Within a priority, software nobody updates any more comes first, because it gets worse with time. */
 export function topFixes(r: Report): Result[] {
   const rank: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
   const old = r.software?.items.some((i) => i.state === "unsupported") ?? false;
   const score = (x: Result) => rank[x.priority ?? "medium"] * 2 - Number(old && x.id === "software");
-  return r.results.filter((x) => x.status === "fix").sort((a, b) => score(a) - score(b)).slice(0, 3);
+  return r.results.filter((x) => x.status === "fix" && !(x.id === "dnssec" && x.priority === "low")).sort((a, b) => score(a) - score(b)).slice(0, 3);
 }
 
 /** An address to print next to a named site, or null if it would put a CVE number there. */

@@ -10,7 +10,7 @@ import { Client } from "../src/net/client.ts";
 import { tidy } from "../src/net/tidy.ts";
 import { pickNews } from "../src/feeds/news.ts";
 import { detectSoftware, isPlatform } from "../src/software/detect.ts";
-import { asText, noticeLink, topFixes, verdict } from "../web/src/lib/copy.ts";
+import { asText, noticeLink, onlySmall, topFixes, verdict } from "../web/src/lib/copy.ts";
 import { askedFor, mailEnd } from "../web/src/lib/mail.ts";
 
 const report = ((example as unknown as ScanEvent[]).find((e) => e.t === "done") as { report: Report }).report;
@@ -151,6 +151,17 @@ describe("the headline", () => {
   it("puts unsupported software ahead of other fixes with the same priority", () => {
     expect(topFixes(report)[0]!.id).toBe("software");
     expect(topFixes(report)).toHaveLength(3);
+  });
+});
+
+describe("when nothing is pressing", () => {
+  it("doesn't push small things as the place to start", () => {
+    const small = (...ids: string[]): Report => ({ ...report, software: null, results: report.results.map((r) => ({ ...r, status: ids.includes(r.id) ? "fix" as const : "pass" as const, priority: ids.includes(r.id) ? "low" as const : null })) });
+    expect(topFixes(small("dnssec", "tlsrpt", "mtasts")).map((r) => r.id).sort()).toEqual(["mtasts", "tlsrpt"]);
+    expect(topFixes(small("dnssec"))).toEqual([]);
+    expect(onlySmall(small("mtasts"))).toBe(true);
+    expect(onlySmall(report)).toBe(false);
+    expect(asText(small("mtasts", "tlsrpt"), false)).toContain("IF YOU HAVE TIME");
   });
 });
 

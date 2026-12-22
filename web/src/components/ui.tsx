@@ -1,7 +1,7 @@
 import { clsx, type ClassValue } from "clsx";
 import { Check, CircleHelp, Minus, Wrench } from "lucide-react";
 import { Slot } from "radix-ui";
-import type { ComponentProps, ReactNode } from "react";
+import { Fragment, type ComponentProps, type ReactNode } from "react";
 import { twMerge } from "tailwind-merge";
 import type { Result } from "../../../src/checks/run.ts";
 import { statusLabel } from "../lib/copy.ts";
@@ -36,6 +36,9 @@ export function StatusIcon({ r, className }: { r: Pick<Result, "status" | "prior
   return <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-full", BADGE[toneOf(r)], className)}><Icon className="size-[1.1rem]" strokeWidth={2.4} /></span>;
 }
 export const StatusBadge = ({ r, className }: { r: Result; className?: string }) => <Badge tone={toneOf(r)} className={className}>{statusLabel(r)}</Badge>;
+
+/** A web address that prefers to break before a dot, so the ending stays in one piece. */
+export const Host = ({ name }: { name: string }) => name.split(".").map((part, i) => <Fragment key={i}>{i > 0 && <><wbr />.</>}{part}</Fragment>);
 
 /** Only ever links to https addresses, and never tells the other site where the visitor came from. */
 export function Out({ href, className, children }: { href: string; className?: string; children: ReactNode }) {

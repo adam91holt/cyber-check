@@ -635,7 +635,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   const api = {
     /** Shown on the signs as people type. Text only, drawn onto the canvas. */
     address(text: string) {
-      const t = text.replace(/^\s*[a-z]+:\/\//i, "").split(/[/?#\s]/)[0]!.replace(/^www\./i, "").slice(0, 60);
+      const t = text.replace(/^\s*[a-z]+:\/\//i, "").split(/[/?#\s]/)[0]!.replace(/^www\./i, "").slice(0, 253);
       if (t === address) return;
       address = t;
       paintSign(); paintPlate();
@@ -650,7 +650,8 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
       await Promise.all([shoot(s, s === "home" ? 1.4 : 1.1), hop(s)]);
     },
     sweep,
-    async mark(s: Station, m: Mark) {
+    /** `i` of `n`: each marker has its own place from the start, so they never slide over each other. */
+    async mark(s: Station, m: Mark, i = 0, n = 1) {
       const list = (placed[s] ??= []);
       const g = new Group(), face = new Group();
       const coin = new Mesh(new CylinderGeometry(0.21, 0.21, 0.06, 32), tokenEdge[m]);
@@ -665,12 +666,10 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
       if (!reduced) spin.push(g);
       const [hx, hy, hz] = tokenHome[s];
       const per = 9, yaw = SHOTS[s].yaw;
-      const spot = (i: number, n: number): [number, number, number] => {
+      const to = ((): [number, number, number] => {
         const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), c = (i % per) - (inRow - 1) / 2;
         return [hx + Math.cos(yaw) * c * 0.48, hy + row * 0.5, hz - Math.sin(yaw) * c * 0.48];
-      };
-      list.forEach((o, i) => { if (o !== g) void moveTo(o, spot(i, list.length), 0.28, 0, out); });
-      const to = spot(list.length - 1, list.length);
+      })();
       g.position.set(to[0], to[1] - 0.9, to[2]);
       g.scale.setScalar(0.001);
       void moveTo(g, to, 0.55, 0.1, back);

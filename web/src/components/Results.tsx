@@ -4,12 +4,12 @@ import { Accordion } from "radix-ui";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Report, Result } from "../../../src/checks/run.ts";
 import type { Diorama, Station } from "../scene.ts";
-import { AREAS, asText, count, nzTime, PRIORITY, plural, topFixes, verdict } from "../lib/copy.ts";
+import { AREAS, asText, onlySmall, count, nzTime, PRIORITY, plural, topFixes, verdict } from "../lib/copy.ts";
 import { FindingRow } from "./Finding.tsx";
 import { MailFlow } from "./MailFlow.tsx";
 import { NewsSection } from "./News.tsx";
 import { SoftwareSection } from "./Software.tsx";
-import { Button, Card, cn } from "./ui.tsx";
+import { Button, Card, cn, Host } from "./ui.tsx";
 
 const Section = ({ id, title, lead, children, tint }: { id: string; title: string; lead?: string; children: ReactNode; tint?: boolean }) => (
   <section id={id} aria-labelledby={`${id}-title`} className={cn("py-10 sm:py-16", tint && "bg-[#EDE9DF]")}>
@@ -39,8 +39,9 @@ function Tally({ report }: { report: Report }) {
   );
 }
 
-function TopFix({ r, i, onOpen }: { r: Result; i: number; onOpen: () => void }) {
-  const first = i === 0;
+/** `calm` is for when nothing is pressing: no big blue card. */
+function TopFix({ r, i, calm, onOpen }: { r: Result; i: number; calm: boolean; onOpen: () => void }) {
+  const first = i === 0 && !calm;
   return (
     <m.li initial={{ opacity: 0, y: 26 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.09, duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }} className={cn("flex", first && "lg:row-span-2")}>
       <button onClick={onOpen} className={cn("group flex w-full gap-5 rounded-[1.75rem] p-5 text-left shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-8", first ? "bg-blue text-white lg:flex-col lg:p-11" : "bg-white")}>
@@ -133,7 +134,7 @@ function Menu({ items, example }: { items: (readonly [string, string])[]; exampl
   }, [now]);
   return (
     <nav aria-label="Report sections" className="sticky top-0 z-20 border-y border-line bg-cream/95 backdrop-blur-md">
-      <ul ref={list} className="shell relative flex items-center overflow-x-auto py-1.5 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,#000_86%,transparent)] sm:gap-1">
+      <ul ref={list} className="shell relative flex items-center overflow-x-auto py-1.5 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,transparent,#000_1.25rem,#000_86%,transparent)] max-sm:pl-3 sm:gap-1">
         {example && <li className="mr-1 shrink-0 rounded-full bg-ink px-3 py-1.5 text-[.8125rem] font-semibold text-white">Example</li>}
         {items.map(([id, name]) => <li key={id}><a href={`#${id}`} aria-current={now === id ? "location" : undefined} className="flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[.95rem] font-semibold text-ink transition-colors hover:text-blue aria-[current]:bg-white aria-[current]:text-blue aria-[current]:shadow-card sm:px-4">{name}</a></li>)}
         <li aria-hidden className="w-10 shrink-0 sm:hidden" />
@@ -150,7 +151,7 @@ export function Results({ report, example, took, reduced, scene, preview, onAgai
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
   const v = useMemo(() => verdict(report), [report]);
   const { missing } = count(report);
-  const top = topFixes(report), ranks = top.map((t) => t.id as string);
+  const top = topFixes(report), ranks = top.map((t) => t.id as string), calm = onlySmall(report);
   const email = report.results.filter((r) => r.area === "email" && r.status !== "not_available");
   const ownEmail = email.some((r) => r.status !== "unconfirmed" );
 
@@ -173,18 +174,18 @@ export function Results({ report, example, took, reduced, scene, preview, onAgai
     try { await navigator.clipboard.writeText(asText(report, example)); setCopied("yes"); } catch { setCopied("no"); }
     setTimeout(() => setCopied(""), 3000);
   };
-  const nav = [["fix-first", "Fix first", top.length > 0], ["email", "Email", true], ["website", "Website", true], ["domain", "Domain", true], ["software", "Software", true], ["news", "Alerts", true]] as const;
+  const nav = [["fix-first", calm ? "If you have time" : "Fix first", top.length > 0], ["email", "Email", true], ["website", "Website", true], ["domain", "Domain", true], ["software", "Software", true], ["news", "Alerts", true]] as const;
 
   return (
     <div className="screen relative z-10">
       <section ref={hero} className="shell relative grid min-h-[min(46rem,calc(100svh-5.25rem))] content-start pb-8 lg:grid-cols-[1.05fr_1fr] lg:content-center lg:pt-4">
         <div className={scene ? "pt-[13.4rem] stubby:pt-[9.2rem] lg:pt-0" : "pt-6"}>
           {example && <p className="mb-3 inline-block rounded-full bg-ink px-3.5 py-1.5 text-[.875rem] font-semibold text-white sm:mb-4 sm:px-4 sm:text-[.95rem]">Example: made up, not a live result</p>}
-          <p className="text-lg font-semibold text-blue [overflow-wrap:anywhere]">{report.host}</p>
+          <p className="text-lg font-semibold text-blue [overflow-wrap:anywhere]"><Host name={report.host} /></p>
           <h1 ref={title} tabIndex={-1} className="mt-2 text-[clamp(2.4rem,9.6vw,5rem)] outline-none lg:text-[clamp(3.4rem,5.2vw,5rem)]">{v.title}</h1>
           <p className="mt-3 max-w-lg text-lg sm:mt-4 sm:text-xl">{v.line}</p>
           <div className="mt-6 max-w-xl sm:mt-8"><Tally report={report} /></div>
-          <div className="mt-6 grid grid-cols-2 gap-2.5 max-sm:[&>button]:px-3 max-sm:[&>button:first-child]:col-span-2 sm:mt-8 sm:flex sm:flex-wrap">
+          <div className="mt-6 grid grid-cols-2 gap-2.5 max-sm:[&>button]:whitespace-nowrap max-sm:[&>button]:px-2 max-sm:[&>button]:text-[.95rem] max-sm:[&>button:first-child]:col-span-2 sm:mt-8 sm:flex sm:flex-wrap">
             <Button onClick={copy}>{copied === "yes" ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}{copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy. Try printing" : "Copy for your web person"}</Button>
             <Button kind="quiet" onClick={() => print()}><Printer aria-hidden className="size-4" />Print or save</Button>
             <Button kind="quiet" onClick={onAgain}><RefreshCw aria-hidden className="size-4" />{example ? "Check your own" : "Check again"}</Button>
@@ -206,8 +207,8 @@ export function Results({ report, example, took, reduced, scene, preview, onAgai
         )}
 
         {top.length > 0 && (
-          <Section id="fix-first" title={top.length === 1 ? "Where to start" : "Start here, in this order"}>
-            <ol className={cn("grid gap-3 sm:gap-4", top.length === 3 ? "lg:grid-cols-[1.15fr_1fr]" : top.length === 2 ? "lg:grid-cols-2" : "max-w-2xl")}>{top.map((r, i) => <TopFix key={r.id} r={r} i={i} onOpen={() => jump(r.id)} />)}</ol>
+          <Section id="fix-first" title={calm ? "If you have time" : top.length === 1 ? "Where to start" : "Start here, in this order"}>
+            <ol className={cn("grid gap-3 sm:gap-4", top.length === 3 ? (calm ? "lg:grid-cols-3" : "lg:grid-cols-[1.15fr_1fr]") : top.length === 2 ? "lg:grid-cols-2" : "max-w-2xl")}>{top.map((r, i) => <TopFix key={r.id} r={r} i={i} calm={calm} onOpen={() => jump(r.id)} />)}</ol>
           </Section>
         )}
 
