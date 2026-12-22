@@ -120,10 +120,10 @@ export const ADVICE: Record<AdviceId, Advice> = {
     who: DNS_PERSON, guide: EMAIL_GUIDE, setups: SPF_SETUPS, recheck: EMAIL_RECHECK,
   },
   "spf-open": {
-    why: "Any sender in the world matches that part, so the rest of the list makes no difference.",
+    why: "That part matches everyone, or a huge share of the internet, so the rest of the list makes little difference.",
     example: "Someone adds a range that covers every internet address to get one stubborn printer sending email. It works, but now anyone's email passes the same check, including a scammer's.",
     seriousness: "Serious, because it can make fakes look genuine to other mail systems. Fix it this week.",
-    steps: ["Find the entry shown above and work out what it was added for.", "Replace it with the exact text from that service's help pages, or the one address that needs it.", "If it leads to someone else's list, tell them it allows everyone, and remove it if you don't need them.", TEST_SENDERS],
+    steps: ["Find the entry shown above and work out what it was added for.", "Replace it with the exact text from that service's help pages, or the one address that needs it. If more than one entry is shown, check each of them.", "If it leads to someone else's list, tell them it lets far too many senders in, and remove it if you don't need them.", TEST_SENDERS],
     who: DNS_PERSON, setups: SPF_SETUPS, recheck: EMAIL_RECHECK,
   },
   "spf-lookups": {
@@ -160,6 +160,13 @@ export const ADVICE: Record<AdviceId, Advice> = {
     example: "A branch of a national charity uses head office's list, and head office left the ending open. Fake email in the branch's name gets no extra suspicion, and the branch can't fix it alone.",
     seriousness: "Worth raising soon with whoever runs the other list. Don't rush a change to your own record.",
     steps: ["Don't add anything to your own record yet.", "Ask whoever runs the address after redirect= to make their record end with: ~all"],
+    who: DNS_PERSON, recheck: DNS_RECHECK,
+  },
+  "spf-redirect-open": {
+    why: "Your record hands over to another one, and that one lets far too many senders through. The fix has to happen there.",
+    example: "A branch of a national charity uses head office's list. Someone at head office added a range that covers most of the internet, so a scammer's email in the branch's name passes the same check as the real thing.",
+    seriousness: "Serious, because it can make fakes look genuine to other mail systems. Raise it this week with whoever runs the other list.",
+    steps: ["Don't add anything to your own record yet.", "Ask whoever runs the address after redirect= to look for +all, a very wide range, or an included list with the same problem, and to take it out.", "If they can't fix it soon, ask your email provider what your own list should say instead.", TEST_SENDERS],
     who: DNS_PERSON, recheck: DNS_RECHECK,
   },
   "dmarc-add": {

@@ -24,7 +24,7 @@ const STOPS: { area: Area; caption: string }[] = [
 ];
 
 const LETTERS: Record<End, string> = {
-  anyone: "A fake could look genuine, because your sender list lets anyone send as you.",
+  anyone: "A fake could look genuine, because your sender list lets far too many senders through.",
   inbox: "A fake would probably get through. Nothing asks other mail systems to stop it.",
   partly: "Some fakes would be stopped. Your settings are only partly switched on.",
   junk: "A fake would probably go to junk. Your settings ask for that.",

@@ -63,6 +63,26 @@ describe("what happens to a fake email", () => {
     const r = await spf({ "good.nz": "v=spf1 include:x.nz ?all", "x.nz": "v=spf1 redirect=y.nz", "y.nz": "v=spf1 -all" });
     expect(r.summary).toContain("doesn't say what to do");
   });
+  it("says how much a wide list lets in, and names every wide entry once", async () => {
+    const half = await spf({ "good.nz": "v=spf1 ip4:0.0.0.0/2 include:x.nz ip4:64.0.0.0/2 -all", "x.nz": "v=spf1 ip4:192.0.2.0/24 -all" });
+    expect(half.summary).toContain("a huge share of the internet");
+    const two = await spf({ "good.nz": "v=spf1 ip4:16.0.0.0/5 ip4:32.0.0.0/5 -all" });
+    expect(two.summary).toContain("ip4:16.0.0.0/5 ip4:32.0.0.0/5");
+    expect((await spf({ "good.nz": "v=spf1 ip4:16.0.0.0/5 ip4:16.0.0.0/5 -all" })).status).toBe("pass");
+    expect((await spf({ "good.nz": "v=spf1 ip4:0.0.0.0/0 -all" })).summary).toContain("anyone at all");
+    expect((await spf({ "good.nz": "v=spf1 ip4:192.0.2.0/24 include:x.nz -all", "x.nz": "v=spf1 +all" })).summary).toContain("anyone at all");
+  });
+  it("sends people to the other list when a redirect leads somewhere too open", async () => {
+    for (const x of ["v=spf1 ip4:0.0.0.0/0 -all", "v=spf1 include:y.nz -all", "v=spf1 +all"]) {
+      expect(await spf({ "good.nz": "v=spf1 redirect=x.nz", "x.nz": x, "y.nz": "v=spf1 +all" })).toMatchObject({ status: "fix", priority: "high", advice: { seriousness: expect.stringContaining("Raise it this week") } });
+    }
+    expect(await spf({ "good.nz": "v=spf1 redirect=x.nz", "x.nz": "v=spf1 ?all" })).toMatchObject({ advice: { seriousness: expect.stringContaining("Worth raising soon") } });
+  });
+  it("only calls made-up subdomains open when that's all np leaves out", async () => {
+    const d = async (r: string) => (await checkDmarc(dns({ "_dmarc.good.nz TXT": [r] }), "good.nz")).facts?.gap;
+    expect(await d("v=DMARC1; p=reject; sp=reject; np=none")).toBe("made-up");
+    expect(await d("v=DMARC1; p=reject; sp=none")).toBe("all");
+  });
   it("knows when a domain takes no email", async () => {
     expect((await checkMx(dns({ "good.nz MX": ["0 ."] }), "good.nz")).facts).toEqual({ receives: false });
     expect((await checkMx(dns({}), "good.nz")).facts).toBeUndefined();
@@ -115,6 +135,8 @@ describe("smaller rules from the second review", () => {
     const news = (name: string) => pickNews([{ id: "elementor", name, confidence: "likely", version: null } as never], { articles: [article], products: {}, sources: [] } as never, new Date("2026-12-22")).general[0]!.title;
     expect(news("Elementor")).toBe("Security notice affecting Elementor plugin");
     expect(news("Drupal")).toBe(article.title);
+    article.title = "CVE-2026-1111, CVE-2026-2222, and CVE-2026-33333 affecting Elementor";
+    expect(news("Elementor")).toBe("Security notice affecting Elementor");
   });
   it("masks an email address in a generator tag", () => {
     const { found } = detectSoftware({ url: "https://good.nz/", headers: new Headers(), html: `<meta name="generator" content="Joomla! jane@example.org">` }, { mx: [], ns: [], txt: [], cname: [] });

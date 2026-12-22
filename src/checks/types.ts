@@ -7,7 +7,7 @@ export type MailEnd = "inbox" | "partly" | "junk" | "refused" | "unknown";
 /** Worked out from the full records, so the pictures never have to guess from shortened text. */
 export interface Facts {
   /** DMARC. */ fakes?: MailEnd; /** DMARC is only watching. */ watching?: boolean;
-  /** SPF lets every sender in the world through. */ anyone?: boolean;
+  /** Which subdomains DMARC leaves open. */ gap?: "all" | "made-up"; /** SPF lets everyone, or a huge share of the internet, through. */ anyone?: boolean;
   /** MX. False when the domain says it takes no email. */ receives?: boolean;
 }
 
@@ -46,7 +46,7 @@ export const CHECKS = {
 export type CheckId = keyof typeof CHECKS;
 
 export type AdviceId =
-  | "spf-add" | "spf-merge" | "spf-ending" | "spf-lookups" | "spf-broken" | "spf-syntax" | "spf-after-all" | "spf-open" | "spf-redirect"
+  | "spf-add" | "spf-merge" | "spf-ending" | "spf-lookups" | "spf-broken" | "spf-syntax" | "spf-after-all" | "spf-open" | "spf-redirect" | "spf-redirect-open"
   | "dmarc-add" | "dmarc-merge" | "dmarc-policy" | "dmarc-enforce" | "dmarc-partial" | "dmarc-subdomains"
   | "dkim-weak" | "mx-broken" | "https-downgrade" | "redirect-add" | "hsts-add" | "hsts-longer"
   | "framing-add" | "nosniff-add" | "csp-add"

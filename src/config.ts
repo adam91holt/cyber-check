@@ -1,4 +1,4 @@
-export const RULES_VERSION = "2026-12-22.3";
+export const RULES_VERSION = "2026-12-22.4";
 
 export const USER_AGENT =
   "TheColabCyberCheck/0.2 (+https://github.com/thecolab-clawd/cyber-check; free passive check requested by a visitor)";

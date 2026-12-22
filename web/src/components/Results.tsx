@@ -186,9 +186,9 @@ export function Results({ report, example, took, reduced, scene, preview, onAgai
           <p className="mt-3 max-w-lg text-lg sm:mt-4 sm:text-xl">{v.line}</p>
           <div className="mt-6 max-w-xl sm:mt-8"><Tally report={report} /></div>
           <div className="mt-6 grid grid-cols-2 gap-2.5 max-sm:[&>button]:whitespace-nowrap max-sm:[&>button]:px-2 max-sm:[&>button]:text-[.95rem] max-sm:[&>button:first-child]:col-span-2 sm:mt-8 sm:flex sm:flex-wrap">
-            <Button onClick={copy}>{copied === "yes" ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}{copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy. Try printing" : "Copy for your web person"}</Button>
-            <Button kind="quiet" onClick={() => print()}><Printer aria-hidden className="size-4" />Print or save</Button>
-            <Button kind="quiet" onClick={onAgain}><RefreshCw aria-hidden className="size-4" />{example ? "Check your own" : "Check again"}</Button>
+            <Button onClick={copy}>{copied === "yes" ? <Check aria-hidden className="size-4 shrink-0" /> : <Copy aria-hidden className="size-4 shrink-0" />}{copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy. Try printing" : "Copy for your web person"}</Button>
+            <Button kind="quiet" onClick={() => print()}><Printer aria-hidden className="size-4 shrink-0" />Print or save</Button>
+            <Button kind="quiet" onClick={onAgain}><RefreshCw aria-hidden className="size-4 shrink-0" />{example ? "Check your own" : "Check again"}</Button>
           </div>
           <p role="status" className="sr-only">{copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy" : ""}</p>
           <p className="mt-6 max-w-xl text-[.9rem] text-muted">{example ? "Recorded" : "Checked"} {nzTime(report.checkedAt)}, New Zealand time, with {plural(report.requests, "request")}{took && !example ? ` in ${(took / 1000).toFixed(1)} seconds` : ""}. Rules version {report.rulesVersion}.{report.host !== report.domain && ` Email and domain checks are for ${report.domain}.`} <a className="link" href="https://thecolab.ai/contact">Something wrong? Tell us</a></p>

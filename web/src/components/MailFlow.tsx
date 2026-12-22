@@ -7,7 +7,7 @@ import { Button, Card, cn } from "./ui.tsx";
 
 const ENDS: Record<End, { label: string; Icon: typeof Inbox; line: string }> = {
   inbox: { label: "Probably delivered", Icon: Inbox, line: "Nothing asks other mail systems to stop it. Some will still catch it with their own filters, but you're relying on luck." },
-  anyone: { label: "Could look genuine", Icon: Inbox, line: "Your sender list lets anyone send as you, so a fake can pass the first test and your DMARC policy may never apply. Fix the list first." },
+  anyone: { label: "Could look genuine", Icon: Inbox, line: "Your sender list lets far too many senders through, so a fake can pass the first test and your DMARC policy may never apply. Fix the list first." },
   partly: { label: "Only sometimes stopped", Icon: CircleHelp, line: "Your settings ask other mail systems to act on some fakes, or only to test the rule. Some will still get through." },
   junk: { label: "Sent to junk", Icon: Trash2, line: "Your settings ask other mail systems to treat it as suspicious, so it should land in junk." },
   refused: { label: "Turned away", Icon: Undo2, line: "Your settings ask other mail systems to refuse it, so it shouldn't arrive at all." },
@@ -24,7 +24,7 @@ export function MailFlow({ results, reduced }: { results: Result[]; reduced: boo
   const end = fixed ? "refused" : now;
   const E = ENDS[end];
   // The main address can be covered while subdomains are left open. Say so, because the picture only follows the main one.
-  const gap = !fixed && (now === "junk" || now === "refused") && dmarc?.status === "fix" ? " Fakes using a subdomain, such as news.yourdomain, aren't covered yet." : "";
+  const gap = !fixed && (now === "junk" || now === "refused") && dmarc?.status === "fix" ? (dmarc.facts?.gap === "made-up" ? " Fakes using a made-up subdomain, such as accounts.yourdomain, aren't covered yet." : " Fakes using a subdomain, such as news.yourdomain, aren't covered yet.") : "";
   const gates = [
     { name: "Is the sender on your list?", code: "SPF", r: spf, bad: "Not on it" , none: "No working list", ok: fixed || spf?.status === "pass", open: !fixed && spf?.facts?.anyone },
     { name: "Is it signed by you?", code: "DKIM", r: dkim, bad: "Not signed with your key", none: "Not signed with your key", ok: true, open: false },
