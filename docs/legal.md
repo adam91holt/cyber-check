@@ -18,6 +18,7 @@ Researched 22 December 2026. **This is not legal advice, and no lawyer has revie
 
 - Police concluded the way Treasury's information was obtained, by searching its public website, was ["not unlawful"](https://www.scoop.co.nz/stories/PO1905/S00448/budget-leak-no-treasury-hack-say-police.htm). That is a police view, not a ruling.
 - Lawyer Rick Shera argued that [using a site's own search isn't unauthorised access](https://nzherald.co.nz/business/budget-2019-leak-did-the-nats-break-the-crimes-act-lawyers-verdict/BMKJSNWJNLFDHTDOLQHGQJHCOI).
+- Professor Andrew Geddis [read the police view](https://www.rnz.co.nz/news/politics/390846/budget-breach-didn-t-break-the-law-treasury) as meaning searches of a public site were implicitly authorised.
 - **The opposing view:** Professor Kris Gledhill says the test is [whether there was authority, not whether the security was good](https://thespinoff.co.nz/politics/12-06-2019/why-the-treasury-non-hack-may-still-have-been-illegal). This is the main reason we don't guess paths or test for holes.
 
 **Section 249, access for a dishonest purpose.** It turns on dishonesty or deception. The checker says who it is in every request.
@@ -30,7 +31,8 @@ Researched 22 December 2026. **This is not legal advice, and no lawyer has revie
 
 - **It can apply even though we store nothing.** The Privacy Commissioner says ["Any time you seek out or obtain information, you are collecting it"](https://www.privacy.org.nz/assets/New-order/Resources-/Publications/Guidance-resources/AI-Guidance-Resources-/AI-and-the-Information-Privacy-Principles.pdf), and that IP addresses related to a person can be personal information. A sole trader's domain might be too. That last point is our inference.
 - **Telling people (IPP 3):** the form links to a [privacy page](../public/privacy.html).
-- **Information collected from someone else (IPP 3A, [in force since 1 May 2026](https://www.privacy.org.nz/resources-and-learning/a-z-topics/ipp3a/)):** there is an exception for publicly available information, which should cover public DNS and homepage headers.
+- **Information collected from someone else (IPP 3A, [in force since 1 May 2026](https://www.privacy.org.nz/resources-and-learning/a-z-topics/ipp3a/)):** there is an exception for publicly available information, which should cover public DNS and homepage headers. [IPP 2](https://www.privacy.org.nz/privacy-principles/2/), on collecting from someone other than the person, has a similar exception.
+- **Accuracy (IPP 8):** results can be about an identifiable sole trader, so each one shows its evidence and says when we couldn't confirm.
 - **Keeping and reusing information (IPPs 9 and 10):** no saved domains, results or request logs, and no turning results into sales leads.
 - **To do:** every organisation needs a privacy officer. The Colab should confirm who that is.
 
@@ -40,9 +42,9 @@ We don't. Internal Affairs says a message promoting something [is still spam wit
 
 ## NCSC guidance
 
-- We found no NCSC NZ statement for or against third-party passive checks. Its own site refused automated reading, so its disclosure policy was not read. **Worth asking NCSC directly.**
+- We found no NCSC NZ statement for or against third-party passive checks. Its [disclosure policy](https://www.ncsc.govt.nz/report/how-to-report-a-vulnerability/coordinated-vulnerability-disclosure-policy/) doesn't mention scanning and doesn't protect finders from legal action. **Worth asking NCSC directly.**
 - The government's Own Your Online recommends [SPF, DKIM and DMARC](https://www.ownyouronline.govt.nz/business/get-protected/guides/preventing-your-email-from-being-spoofed/), starting DMARC at "none" and tightening it, and [HTTPS across the whole site](https://www.ownyouronline.govt.nz/business/get-protected/guides/benefits-of-using-https-across-your-website). It doesn't mention HSTS, so we don't credit HSTS to it.
-- **Precedent:** the UK NCSC runs a free [email check](https://checkcybersecurity.service.ncsc.gov.uk/email-security-check) that needs only a domain name and uses public information.
+- **Precedent:** the UK NCSC runs a free [email check](https://checkcybersecurity.service.ncsc.gov.uk/email-security-check) that uses public information and asks for no proof of ownership. It does tell people to check their own organisation or one they work with, which is why our tick box says something similar.
 
 ## Sites hosted overseas
 
