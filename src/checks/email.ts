@@ -13,10 +13,36 @@ const isSpf = (r: string) => /^v=spf1( |$)/i.test(r);
 
 interface SpfState { lookups: number; broken: string | null; incomplete: boolean }
 
+const prefix = (text: string | undefined, max: number) => text === undefined || (/^\d{1,3}$/.test(text) && Number(text) <= max);
+
+/** One mistake makes mail systems reject the whole record, so every term is checked. */
+export function validSpfTerm(term: string): boolean {
+  const m = /^[+\-~?]?([a-z][a-z0-9]*)(?::([^/\s]+(?:\/.*)?))?((?:\/.*)?)$/i.exec(term);
+  const name = m?.[1]?.toLowerCase();
+  if (!m || term.includes("=")) return /^[a-z][a-z0-9_.-]*=/i.test(term) && !/^(redirect|exp)=$/i.test(term);
+  const [target, ...rest] = `${m[2] ?? ""}${m[3] ?? ""}`.split("/");
+  switch (name) {
+    case "all": return term.length <= 4 && !m[2] && !m[3];
+    case "include": case "exists": return Boolean(m[2]);
+    case "ptr": return !m[3];
+    case "ip4": return parseIPv4(target!) !== null && rest.length <= 1 && prefix(rest[0], 32);
+    case "ip6": {
+      const at = term.indexOf(":") + 1;
+      const [address, size, ...extra] = term.slice(at).split("/");
+      return at > 0 && parseIPv6(address!) !== null && !extra.length && prefix(size, 128);
+    }
+    case "a": case "mx": return /^[+\-~?]?(a|mx)(:[^/\s]+)?(\/(\d|[12]\d|3[0-2]))?(\/\/(\d{1,2}|1[01]\d|12[0-8]))?$/i.test(term);
+    default: return false;
+  }
+}
+
 /** Walks includes to count lookups. Returns the qualifier on "all", or null if there isn't one. */
 async function walkSpf(c: Client, record: string, s: SpfState, path: string[]): Promise<string | null> {
   let redirect: string | null = null;
-  for (const term of record.trim().split(/\s+/).slice(1)) {
+  const terms = record.trim().split(/\s+/).slice(1);
+  const mistake = terms.find((t) => !validSpfTerm(t));
+  if (mistake) { s.broken = mistake; return null; }
+  for (const term of terms) {
     if (s.lookups > 10 || s.broken || s.incomplete) return null;
     const all = /^([+\-~?]?)all$/i.exec(term);
     if (all) return all[1] || "+"; // nothing after "all" counts
@@ -57,6 +83,16 @@ export async function checkSpf(c: Client, domain: string): Promise<Finding> {
     return { id: "spf", status: "fix", priority: "high", advice: "spf-merge", summary: `There are ${records.length} SPF records. Only one is allowed.`, evidence: records.join("\n") };
   }
   const evidence = records[0]!;
+  const terms = evidence.trim().split(/\s+/).slice(1);
+  const mistake = terms.find((t) => !validSpfTerm(t));
+  if (mistake) {
+    return { id: "spf", status: "fix", priority: "high", advice: "spf-syntax", summary: `Your list has a mistake in it, near: ${mistake}`, evidence };
+  }
+  const end = terms.findIndex((t) => /^[+\-~?]?all$/i.test(t));
+  const ignored = end < 0 ? undefined : terms.slice(end + 1).find((t) => !t.includes("="));
+  if (ignored) {
+    return { id: "spf", status: "fix", priority: "high", advice: "spf-after-all", summary: `Part of your list is ignored because it comes after "all": ${ignored}`, evidence };
+  }
   const s: SpfState = { lookups: 0, broken: null, incomplete: false };
   const all = await walkSpf(c, evidence, s, [domain]);
   if (s.broken) {
@@ -88,6 +124,9 @@ export async function checkDmarc(c: Client, domain: string): Promise<Finding> {
     return { id: "dmarc", status: "fix", priority: "high", advice: "dmarc-merge", summary: `There are ${records.length} DMARC records. Only one is allowed.`, evidence: records.join("\n") };
   }
   const evidence = records[0]!;
+  if (!/^v\s*=\s*DMARC1\s*(;|$)/.test(evidence)) {
+    return { id: "dmarc", status: "fix", priority: "high", advice: "dmarc-policy", summary: "Your DMARC record has to start with v=DMARC1, in capitals. Mail systems may ignore it as it is.", evidence };
+  }
   const tags = new Map<string, string>();
   for (const part of evidence.split(";")) {
     const eq = part.indexOf("=");
@@ -104,6 +143,9 @@ export async function checkDmarc(c: Client, domain: string): Promise<Finding> {
   if (tags.get("t") === "y" || (pct !== undefined && pct !== "100")) {
     return { id: "dmarc", status: "fix", priority: "medium", advice: "dmarc-partial", summary: "Your DMARC policy is only partly switched on.", evidence };
   }
+  if (tags.get("sp") === "none") {
+    return { id: "dmarc", status: "fix", priority: "medium", advice: "dmarc-subdomains", summary: "Your main domain is covered, but fake email using a subdomain, such as news.yourdomain, isn't stopped.", evidence };
+  }
   return {
     id: "dmarc", status: "pass", evidence,
     summary: policy === "reject" ? "Other mail systems are asked to reject email that pretends to be from you." : "Other mail systems are asked to treat email that pretends to be from you as suspicious.",
@@ -115,8 +157,14 @@ export async function checkDmarc(c: Client, domain: string): Promise<Finding> {
 /** Names published by common providers (Google, Microsoft 365, Mailchimp and similar). */
 export const DKIM_SELECTORS = ["google", "selector1", "selector2", "k1", "k2", "k3", "s1", "s2", "default", "mail"] as const;
 
-/** True when an RSA key is under 1024 bits. A 1024-bit public key is 162 bytes once encoded. */
-const isShortRsa = (key: string) => Math.floor((key.replace(/=+$/, "").length * 3) / 4) < 140;
+/** Size of the decoded key in bytes, or 0 if it isn't valid base64. */
+function keyBytes(key: string): number {
+  try { return atob(key).length; } catch { return 0; }
+}
+/** A 1024-bit RSA public key is at least 140 bytes in either common format; a 768-bit one is at most 126. */
+const SHORT_RSA_BYTES = 135;
+/** Anything this small isn't an RSA key at all, so we don't judge it. */
+const NOT_RSA_BYTES = 60;
 
 export async function checkDkim(c: Client, domain: string): Promise<Finding> {
   const answers = await Promise.all(DKIM_SELECTORS.map((s) => c.dns(`${s}._domainkey.${domain}`, "TXT")));
@@ -124,10 +172,14 @@ export async function checkDkim(c: Client, domain: string): Promise<Finding> {
   answers.forEach((a, i) => {
     if (a.kind !== "ok") return;
     for (const record of a.records) {
-      const key = /(?:^|;)\s*p\s*=\s*([A-Za-z0-9+/=\s]*)/.exec(record)?.[1]?.replace(/\s+/g, "");
+      const version = /(?:^|;)\s*v\s*=\s*([^;\s]*)/i.exec(record)?.[1];
+      if (version !== undefined && version !== "DKIM1") continue; // some other kind of record
+      const key = /(?:^|;)\s*p\s*=\s*([^;]*)/.exec(record)?.[1]?.replace(/\s+/g, "");
       if (!key) continue; // an empty key means it was switched off on purpose
       const type = /(?:^|;)\s*k\s*=\s*([a-z0-9]+)/i.exec(record)?.[1]?.toLowerCase() ?? "rsa";
-      live.push({ selector: DKIM_SELECTORS[i]!, weak: type === "rsa" && isShortRsa(key) });
+      const size = keyBytes(key);
+      if (size === 0 || (type === "rsa" && size < NOT_RSA_BYTES)) continue;
+      live.push({ selector: DKIM_SELECTORS[i]!, weak: type === "rsa" && size < SHORT_RSA_BYTES });
     }
   });
   const weak = live.filter((k) => k.weak);
@@ -137,6 +189,7 @@ export async function checkDkim(c: Client, domain: string): Promise<Finding> {
   if (live.length) {
     return { id: "dkim", status: "pass", summary: "We found a signing key, so your email can be signed. We can't see whether every service you use signs with it.", evidence: `Key found at: ${[...new Set(live.map((k) => k.selector))].join(", ")}` };
   }
+  if (answers.some((a) => a.kind === "error")) return unsure("dkim", LOOKUP_FAILED);
   return unsure("dkim", "We couldn't find a signing key under the common names. That doesn't mean it's missing, as providers can use any name. Ask your email provider: \"Is DKIM turned on for our domain?\"");
 }
 

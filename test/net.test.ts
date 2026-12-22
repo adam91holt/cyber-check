@@ -23,7 +23,7 @@ describe("what people type", () => {
     ["  shop.example.nz. ", "shop.example.nz", "example.nz"],
     ["tōtara.nz", "xn--ttara-g9a.nz", "xn--ttara-g9a.nz"],
     ["foo.github.io", "foo.github.io", "foo.github.io"],
-  ])("accepts %s", (i, host, domain) => expect(parseInput(i)).toEqual({ ok: true, host, domain }));
+  ])("accepts %s", (i, host, domain) => expect(parseInput(i)).toMatchObject({ ok: true, host, domain }));
   it.each([
     "", "   ", "localhost", "printer", "router.local", "db.internal", "metadata.google.internal", "x.home.arpa", "1.0.0.127.in-addr.arpa", "abc.onion",
     "a.test", "a.invalid", "a.example", "server.lan", "box.corp", "co.nz", "māori.nz", "nz", "github.io",
@@ -32,6 +32,10 @@ describe("what people type", () => {
     "exa mple.nz", "example.nz\r\nHost: x", "ex%61mple.nz", "-bad.nz", "bad-.nz", "_dmarc.example.nz", "a..nz", `${"a".repeat(64)}.nz`, `${"a.".repeat(130)}nz`,
     null, 42, {}, ["example.nz"],
   ])("refuses %j", (i) => expect(parseInput(i).ok).toBe(false));
+  it("knows a shared service from your own domain", () => {
+    expect(parseInput("foo.github.io")).toMatchObject({ shared: true });
+    expect(parseInput("good.org.nz")).toMatchObject({ shared: false });
+  });
   it("treats a backslash as the end of the name, as browsers do", () => expect(parseInput("example.nz\\@127.0.0.1")).toMatchObject({ ok: true, host: "example.nz" }));
   it("checks redirect hosts with the same rules", () => expect(validateHost("[::1]").ok).toBe(false));
 });

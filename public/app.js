@@ -98,6 +98,7 @@ function showReport(data) {
   const when = new Date(data.checkedAt).toLocaleString("en-NZ", { dateStyle: "long", timeStyle: "short", timeZone: "Pacific/Auckland" });
   const title = el("h2", { id: "results-title", tabIndex: -1 }, `Results for ${data.host}`);
 
+  const said = el("span", { class: "sr", role: "status" });
   const copy = el("button", { class: "plain", type: "button" }, "Copy for your web person");
   copy.addEventListener("click", async () => {
     try {
@@ -106,6 +107,7 @@ function showReport(data) {
     } catch {
       copy.textContent = "Couldn't copy. Try printing.";
     }
+    said.textContent = copy.textContent;
     setTimeout(() => (copy.textContent = "Copy for your web person"), 2500);
   });
   const print = el("button", { class: "plain", type: "button" }, "Print or save");
@@ -116,12 +118,12 @@ function showReport(data) {
 
   const tally = (n, words) => el("li", {}, el("strong", {}, String(n)), words);
   box.replaceChildren(
-    el("div", { class: "results-head" }, title, el("div", { class: "actions" }, copy, print)),
+    el("div", { class: "results-head" }, title, el("div", { class: "actions" }, copy, print, said)),
     el("p", { class: "small" }, `Checked ${when}, New Zealand time. Rules version ${data.rulesVersion}.${data.host === data.domain ? "" : ` Email and domain checks are for ${data.domain}.`}`),
     el("ul", { class: "tally" }, tally(fixes.length, "to fix"), tally(passes.length, "passed"), tally(unsure.length, "couldn't confirm")),
   );
   if (!data.adviceReviewed && fixes.length) {
-    box.append(el("p", { class: "note" }, "This is an early version. A security specialist hasn't reviewed the fix advice yet, so check with whoever runs your website or email before changing anything."));
+    box.append(el("p", { class: "note" }, "This is an early version. A security specialist hasn't reviewed the fix advice yet, so talk to whoever runs your website or email before changing anything."));
   }
   if (missing.length) {
     box.append(el("p", { class: "note" }, `${plural(missing.length, "website check isn't", "website checks aren't")} available in this preview. They'll run once the site is properly live.`));

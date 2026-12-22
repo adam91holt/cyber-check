@@ -19,23 +19,22 @@ function why(v: Visit): string {
 
 export function judgeHttps(v: Visit): Finding {
   const evidence = trail(v);
-  const secureAt = v.hops.findIndex(isHttps);
-  if (secureAt >= 0 && v.hops.slice(secureAt).some((h) => !isHttps(h))) {
+  if (v.kind === "page" && !isHttps(v.last)) {
     return { id: "https", status: "fix", priority: "high", advice: "https-downgrade", summary: "The secure address sends people back to one that isn't secure.", evidence };
   }
   if (v.kind === "elsewhere" && v.to.protocol === "http:") {
     return { id: "https", status: "fix", priority: "high", advice: "https-downgrade", summary: `The secure address sends people to ${v.to.hostname} without a secure connection.`, evidence };
   }
-  if (v.hops.length) return { id: "https", status: "pass", summary: "Your website answers over a secure connection. We can't see when its certificate runs out.", evidence };
+  if (v.kind === "page" || v.kind === "elsewhere") return { id: "https", status: "pass", summary: "Your website answers over a secure connection. We can't see when its certificate runs out.", evidence };
   return {
-    id: "https", status: "unconfirmed",
+    id: "https", status: "unconfirmed", ...(evidence ? { evidence } : {}),
     summary: v.kind === "error" ? `${why(v)} If your own browser shows a warning too, contact your web host.` : why(v),
   };
 }
 
 export function judgeRedirect(v: Visit): Finding {
   const evidence = trail(v);
-  if (v.hops.some(isHttps) || (v.kind === "elsewhere" && v.to.protocol === "https:")) {
+  if ((v.kind === "page" && isHttps(v.last)) || (v.kind === "elsewhere" && v.to.protocol === "https:")) {
     return { id: "redirect", status: "pass", summary: "People who use the old http address are sent to the secure one.", evidence };
   }
   if (v.kind === "page" && v.last.status >= 200 && v.last.status < 300) {
@@ -60,7 +59,7 @@ export function judgeHeaders(v: Visit): Finding[] {
 function judgeHsts(h: Headers): Finding {
   const value = h.get("strict-transport-security");
   const age = value === null ? NaN : Number(/(?:^|;)\s*max-age\s*=\s*"?(\d+)/i.exec(value)?.[1] ?? NaN);
-  if (value === null || Number.isNaN(age)) {
+  if (value === null || !(age > 0)) { // max-age=0 switches it off
     return { id: "hsts", status: "fix", priority: "medium", advice: "hsts-add", summary: "Browsers aren't told to always use the secure version.", ...(value ? { evidence: value } : {}) };
   }
   if (age < HALF_YEAR) return { id: "hsts", status: "fix", priority: "low", advice: "hsts-longer", summary: "Browsers are told to stay secure, but only for a short time.", evidence: value };
@@ -74,7 +73,7 @@ function judgeFraming(h: Headers): Finding {
   // Browsers use frame-ancestors and ignore X-Frame-Options when both are present.
   const ok = ancestors !== undefined
     ? !ancestors.split(/\s+/).some((s) => s === "*" || /^https?:$/i.test(s))
-    : /^\s*(deny|sameorigin)\s*$/i.test(xfo ?? "");
+    : /^(deny|sameorigin)$/i.test([...new Set((xfo ?? "").toLowerCase().split(",").map((s) => s.trim()))].join());
   const evidence = ancestors !== undefined ? `frame-ancestors ${ancestors}` : xfo ? `X-Frame-Options: ${xfo}` : undefined;
   if (ok) return { id: "framing", status: "pass", summary: "Other websites can't freely load yours inside theirs.", evidence: evidence! };
   return { id: "framing", status: "fix", priority: "medium", advice: "framing-add", summary: "Any other website can load yours inside theirs.", ...(evidence ? { evidence } : {}) };

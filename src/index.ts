@@ -2,6 +2,7 @@ import { LIMITS, modeFrom, OPTED_OUT, PREVIEW_SITES, RULES_VERSION } from "./con
 import { runChecks } from "./checks/run.ts";
 import { Client, type FetchLike } from "./net/client.ts";
 import { parseInput } from "./net/hostname.ts";
+import { parseIPv6 } from "./net/ip.ts";
 
 export interface Env {
   MODE?: string;
@@ -41,6 +42,16 @@ async function readSmallBody(request: Request): Promise<string | null> {
   }
 }
 
+/** One IPv6 connection usually controls a whole /64, so that counts as one caller. */
+export function callerKey(address: string | null): string {
+  if (!address) return "unknown";
+  const groups = address.includes(":") ? parseIPv6(address) : null;
+  return groups ? groups.slice(0, 4).map((g) => g.toString(16)).join(":") : address;
+}
+
+/** Checks in progress on this machine. A backstop for when many callers arrive at once. */
+let running = 0;
+
 const busy = () => json({ error: "That's a lot of checks in a short time. Wait a minute, then try again." }, 429, { "retry-after": "60" });
 
 export async function handle(request: Request, env: Env, fetcher?: FetchLike): Promise<Response> {
@@ -57,7 +68,7 @@ export async function handle(request: Request, env: Env, fetcher?: FetchLike): P
 
   // Without limits the checker could be used to pester other sites, so it stays shut.
   if (!env.LIMIT_CLIENT || !env.LIMIT_TARGET) return json({ error: "The checker isn't available right now." }, 503);
-  const caller = request.headers.get("cf-connecting-ip") ?? "unknown";
+  const caller = callerKey(request.headers.get("cf-connecting-ip"));
   if (!(await env.LIMIT_CLIENT.limit({ key: caller })).success) return busy();
 
   const text = await readSmallBody(request);
@@ -77,10 +88,15 @@ export async function handle(request: Request, env: Env, fetcher?: FetchLike): P
   }
   if (!(await env.LIMIT_TARGET.limit({ key: target.domain })).success) return busy();
 
+  if (running >= LIMITS.checksAtOnce) return busy();
+  running++;
   try {
-    return json(await runChecks(new Client(mode, fetcher), target.host, target.domain, mode));
+    const report = await runChecks(new Client(mode, fetcher), target.host, target.domain, mode, target.shared);
+    return report ? json(report) : json({ error: "We couldn't find that domain. Check the spelling." }, 400);
   } catch {
     return json({ error: "Something went wrong at our end. Try again in a few minutes." }, 500);
+  } finally {
+    running--;
   }
 }
 

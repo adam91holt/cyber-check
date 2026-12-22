@@ -32,8 +32,8 @@ export const CHECKS = {
 export type CheckId = keyof typeof CHECKS;
 
 export type AdviceId =
-  | "spf-add" | "spf-merge" | "spf-ending" | "spf-lookups" | "spf-broken"
-  | "dmarc-add" | "dmarc-merge" | "dmarc-policy" | "dmarc-enforce" | "dmarc-partial"
+  | "spf-add" | "spf-merge" | "spf-ending" | "spf-lookups" | "spf-broken" | "spf-syntax" | "spf-after-all"
+  | "dmarc-add" | "dmarc-merge" | "dmarc-policy" | "dmarc-enforce" | "dmarc-partial" | "dmarc-subdomains"
   | "dkim-weak" | "mx-broken" | "https-downgrade" | "redirect-add" | "hsts-add" | "hsts-longer"
   | "framing-add" | "nosniff-add" | "csp-add" | "php-old" | "php-hide"
   | "dnssec-add" | "dnssec-broken" | "caa-add";

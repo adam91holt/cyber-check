@@ -1,7 +1,7 @@
 import { Client, type FetchLike } from "../src/net/client.ts";
 import type { Mode } from "../src/config.ts";
 
-type Dns = Record<string, string[] | "nxdomain" | "servfail" | "timeout" | "refused">;
+type Dns = Record<string, string[] | "nxdomain" | "servfail" | "badsig" | "timeout" | "refused">;
 type Site = { status?: number; headers?: Record<string, string>; fail?: boolean };
 
 /** A pretend internet. Any name not listed has no records. */
@@ -18,6 +18,7 @@ export function world(dns: Dns, sites: Record<string, Site> = {}, opts: { ad?: b
       const r = dns[key];
       if (r === "timeout") throw new Error("timeout");
       if (r === "refused") return Response.json({ Status: 5 });
+      if (r === "badsig") return Response.json({ Status: 2, Comment: ["EDE(9): DNSKEY Missing"] });
       if (r === "servfail") return Response.json({ Status: 2 });
       if (r === "nxdomain") return Response.json({ Status: 3 });
       return Response.json({ Status: 0, AD: opts.ad ?? false, Answer: (r ?? []).map((data) => ({ type: types[type], data })) });

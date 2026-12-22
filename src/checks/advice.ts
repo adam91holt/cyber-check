@@ -17,20 +17,20 @@ export const ADVICE: Record<AdviceId, Advice> = {
     steps: [
       "List every service that sends email for you: your mailbox, newsletters, accounting software, website forms.",
       "Look up the SPF setting in each service's help pages.",
-      "Add one TXT record to your domain that covers them all, ending in ~all.",
-      "If you never send email from this domain, use v=spf1 -all instead.",
+      "Add one TXT record to your domain that covers them all, and make this the very last part: ~all",
+      "If you never send email from this domain, use this instead: v=spf1 -all",
     ],
     who: DNS_PERSON,
     guide: EMAIL_GUIDE,
   },
   "spf-merge": {
     why: "Only one SPF record is allowed. With more than one, mail systems treat them all as broken.",
-    steps: ["Combine the records into a single TXT record that starts with v=spf1.", "Delete the extras.", "Send a test email from each service you use."],
+    steps: ["Make one TXT record that starts with v=spf1 and lists every sender from all of them.", "Keep only one \"all\", as the very last part. Anything after it is ignored, which can stop your real email.", "Delete the extras.", "Send a test email from each service you use."],
     who: DNS_PERSON,
   },
   "spf-ending": {
     why: "The record doesn't tell mail systems to be suspicious of senders that aren't on your list.",
-    steps: ["Check the list covers every service that sends email for you.", "Change the ending to ~all.", "Once your real email is arriving fine, consider -all."],
+    steps: ["Check the list covers every service that sends email for you.", "Make the last part of the record: ~all", "Once your real email is arriving fine, consider: -all"],
     who: DNS_PERSON,
   },
   "spf-lookups": {
@@ -43,11 +43,26 @@ export const ADVICE: Record<AdviceId, Advice> = {
     steps: ["Find the entry shown above.", "Correct the spelling, or remove it if you no longer use that service."],
     who: DNS_PERSON,
   },
+  "spf-syntax": {
+    why: "One mistake can make mail systems ignore the whole list.",
+    steps: ["Look at the part shown above. A stray space or a missing name is the usual cause.", "Compare it with the exact text in your email provider's help pages.", "Send a test email from each service you use."],
+    who: DNS_PERSON,
+  },
+  "spf-after-all": {
+    why: "Mail systems stop reading at \"all\", so senders listed after it may have their email treated as fake.",
+    steps: ["Move the part that says \"all\" to the very end.", "Make sure there's only one.", "Send a test email from each service you use."],
+    who: DNS_PERSON,
+  },
+  "dmarc-subdomains": {
+    why: "Someone could still send fake email from a made-up address like accounts@pay.yourdomain.",
+    steps: ["Check whether you send real email from any subdomains, and that it passes.", "Then remove the sp=none setting, so subdomains follow your main policy."],
+    who: DNS_PERSON,
+  },
   "dmarc-add": {
     why: "DMARC tells other mail systems what to do with email that pretends to be from you. Without it, they decide for themselves.",
     steps: [
       "Set up SPF and DKIM first.",
-      "Add a TXT record named _dmarc with v=DMARC1; p=none; rua=mailto: followed by an address that can receive reports.",
+      "Add a TXT record named _dmarc, using your own address for reports: v=DMARC1; p=none; rua=mailto:reports@yourdomain.org.nz",
       "Read the reports for a few weeks and fix any of your own email that fails.",
       "Then change p=none to p=quarantine, and later p=reject.",
     ],
@@ -61,7 +76,7 @@ export const ADVICE: Record<AdviceId, Advice> = {
   },
   "dmarc-policy": {
     why: "The record is there but doesn't contain a policy mail systems will recognise.",
-    steps: ["Make sure the record contains p=none, p=quarantine or p=reject.", "Start with p=none if you aren't sure all your real email passes."],
+    steps: ["Make sure the record starts with v=DMARC1 in capitals, then has a policy: p=none, p=quarantine or p=reject.", "Start with p=none if you aren't sure all your real email passes."],
     who: DNS_PERSON,
   },
   "dmarc-enforce": {
@@ -100,8 +115,8 @@ export const ADVICE: Record<AdviceId, Advice> = {
     why: "This setting tells browsers to use only the secure version of your site on later visits.",
     steps: [
       "Make sure every page works over https://.",
-      "Add the header Strict-Transport-Security: max-age=300 and check nothing breaks.",
-      "Raise it in stages to max-age=31536000. Browsers remember this, so don't rush it.",
+      "Add this header and check nothing breaks for a few days: Strict-Transport-Security: max-age=300",
+      "Browsers remember this setting, so raise it in stages. Aim for: max-age=31536000",
     ],
     who: WEB_PERSON,
   },
@@ -112,12 +127,12 @@ export const ADVICE: Record<AdviceId, Advice> = {
   },
   "framing-add": {
     why: "Another site could load yours invisibly and trick people into clicking things on it.",
-    steps: ["Add the header Content-Security-Policy: frame-ancestors 'self'.", "If another site is meant to embed yours, such as a booking page, list it there too."],
+    steps: ["If your site already sends a Content-Security-Policy, add this to it rather than sending a second one. If not, add this header: Content-Security-Policy: frame-ancestors 'self'", "If another site is meant to embed yours, such as a booking page, list it there too."],
     who: WEB_PERSON,
   },
   "nosniff-add": {
     why: "This stops browsers guessing file types, which can turn a harmless-looking file into something that runs.",
-    steps: ["Add the header X-Content-Type-Options: nosniff.", "Check images, styles and downloads still work."],
+    steps: ["Add this header: X-Content-Type-Options: nosniff", "Check images, styles and downloads still work."],
     who: WEB_PERSON,
   },
   "csp-add": {

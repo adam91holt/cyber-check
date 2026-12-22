@@ -5,10 +5,11 @@ const LOOKUP_FAILED = "The lookup didn't work this time, so we can't say either 
 
 export async function checkDnssec(c: Client, domain: string): Promise<Finding> {
   const [ds, soa] = await Promise.all([c.dns(domain, "DS"), c.dns(domain, "SOA")]);
-  if (soa.kind === "error" && soa.servfail) {
-    // Broken signatures fail normally but work with validation switched off.
-    const raw = await c.dns(domain, "SOA", { skipValidation: true });
-    if (raw.kind === "ok" && ds.kind === "ok") {
+  if (soa.kind === "error" && soa.badSignature && ds.kind === "ok") {
+    // Broken signatures fail every time, but the same lookup works with validation switched off.
+    // One failure isn't enough: the advice could lead someone to remove a working record.
+    const [again, raw] = await Promise.all([c.dns(domain, "SOA", { again: true }), c.dns(domain, "SOA", { skipValidation: true })]);
+    if (again.kind === "error" && again.badSignature && raw.kind === "ok") {
       return { id: "dnssec", status: "fix", priority: "high", advice: "dnssec-broken", summary: "Tamper protection is switched on but broken. Some people may not be able to reach you.", evidence: ds.records.join("\n") };
     }
   }
@@ -27,6 +28,13 @@ export async function checkCaa(c: Client, host: string, domain: string): Promise
   for (let i = 0; i < 4; i++) {
     const answer = await c.dns(name, "CAA");
     if (answer.kind === "error") return { id: "caa", status: "unconfirmed", summary: LOOKUP_FAILED };
+    if (answer.kind === "ok" && !answer.records.some((r) => /^\d+\s+issue\s/i.test(r))) {
+      const evidence = answer.records.join("\n");
+      if (answer.records.some((r) => !/^\d+\s+[a-z0-9]+\s/i.test(r))) {
+        return { id: "caa", status: "unconfirmed", summary: "There is a CAA record, but we couldn't read it.", evidence };
+      }
+      return { id: "caa", status: "fix", priority: "low", advice: "caa-add", summary: "You have a CAA record, but it doesn't say who can issue ordinary certificates for you.", evidence };
+    }
     if (answer.kind === "ok") {
       return { id: "caa", status: "pass", summary: "You've named who can issue security certificates for you.", evidence: answer.records.join("\n") };
     }

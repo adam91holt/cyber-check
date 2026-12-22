@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Client } from "../src/net/client.ts";
 import { ADVICE } from "../src/checks/advice.ts";
 import { checkCaa, checkDnssec } from "../src/checks/domain.ts";
 import { checkDkim, checkDmarc, checkMx, checkSpf } from "../src/checks/email.ts";
@@ -25,6 +26,12 @@ describe("SPF", () => {
     ["too many lookups", { "good.nz TXT": [txt(`v=spf1 ${eleven} -all`)] }, "fix", "spf-lookups"],
     ["missing include", { "good.nz TXT": [txt("v=spf1 include:gone.nz -all")] }, "fix", "spf-broken"],
     ["include loop", { "good.nz TXT": [txt("v=spf1 include:good.nz -all")] }, "fix", "spf-broken"],
+    ["stray space", { "good.nz TXT": [txt("v=spf1 include: _spf.nz -all")] }, "fix", "spf-syntax"],
+    ["typo", { "good.nz TXT": [txt("v=spf1 inlcude:a.nz -all")] }, "fix", "spf-syntax"],
+    ["bad address", { "good.nz TXT": [txt("v=spf1 ip4:300.1.1.1 -all")] }, "fix", "spf-syntax"],
+    ["senders after all", { "good.nz TXT": [txt("v=spf1 mx ~all include:b.nz ~all")] }, "fix", "spf-after-all"],
+    ["mistake inside an include", { "good.nz TXT": [txt("v=spf1 include:a.nz -all")], "a.nz TXT": [txt("v=spf1 ip4:nope -all")] }, "fix", "spf-broken"],
+    ["every kind of valid term", { "good.nz TXT": [txt("v=spf1 a mx/24 a:x.nz/24//64 ip4:1.2.3.0/24 ip4:1.2.3.4 ip6:2606:4700::/32 ip6:::1 exists:%{i}.x.nz ptr exp=e.nz foo=bar -all")] }, "pass"],
     ["lookup failed", { "good.nz TXT": "timeout" }, "unconfirmed"],
     ["refused", { "good.nz TXT": "refused" }, "unconfirmed"],
     ["include lookup failed", { "good.nz TXT": [txt("v=spf1 include:a.nz -all")], "a.nz TXT": "servfail" }, "unconfirmed"],
@@ -46,6 +53,8 @@ describe("DMARC", () => {
     ["no policy", rec("v=DMARC1; rua=mailto:a@b.nz"), "fix", "dmarc-policy"],
     ["partial", rec("v=DMARC1; p=reject; pct=20"), "fix", "dmarc-partial"],
     ["testing", rec("v=DMARC1; p=reject; t=y"), "fix", "dmarc-partial"],
+    ["subdomains open", rec("v=DMARC1; p=reject; sp=none"), "fix", "dmarc-subdomains"],
+    ["wrong case", rec("v=dmarc1; p=reject"), "fix", "dmarc-policy"],
     ["lookup failed", { "_dmarc.good.nz TXT": "servfail" }, "unconfirmed"],
   ];
   it.each(cases)("%s", async (_, dns, status, advice) => {
@@ -61,6 +70,8 @@ describe("DKIM", () => {
     ["1024-bit", { "k1._domainkey.good.nz TXT": [txt(`k=rsa; p=${key(216)}`)] }, "pass"],
     ["ed25519", { "s1._domainkey.good.nz TXT": [txt(`v=DKIM1; k=ed25519; p=${key(44)}`)] }, "pass"],
     ["512-bit", { "mail._domainkey.good.nz TXT": [txt(`v=DKIM1; p=${key(128)}`)] }, "fix", "dkim-weak"],
+    ["wildcard DMARC record", { "google._domainkey.good.nz TXT": [txt("v=DMARC1; p=reject")] }, "unconfirmed"],
+    ["wildcard junk", { "google._domainkey.good.nz TXT": [txt("p=reject")] }, "unconfirmed"],
     ["switched off", { "google._domainkey.good.nz TXT": [txt("v=DKIM1; p=")] }, "unconfirmed"],
     ["not found is never a fix", {}, "unconfirmed"],
     ["lookup failed", { "google._domainkey.good.nz TXT": "timeout" }, "unconfirmed"],
@@ -91,7 +102,8 @@ describe("DNSSEC", () => {
   it.each([
     ["signed", { "good.nz DS": ["1 13 2 ab"], "good.nz SOA": ["x"] }, true, "pass", undefined],
     ["off", { "good.nz SOA": ["x"] }, false, "fix", "dnssec-add"],
-    ["broken", { "good.nz DS": ["1 13 2 ab"], "good.nz SOA": "servfail", "good.nz SOA cd": ["x"] }, false, "fix", "dnssec-broken"],
+    ["broken", { "good.nz DS": ["1 13 2 ab"], "good.nz SOA": "badsig", "good.nz SOA cd": ["x"] }, false, "fix", "dnssec-broken"],
+    ["failing for some other reason", { "good.nz DS": ["1 13 2 ab"], "good.nz SOA": "servfail", "good.nz SOA cd": ["x"] }, false, "unconfirmed", undefined],
     ["down altogether", { "good.nz DS": ["1 13 2 ab"], "good.nz SOA": "servfail", "good.nz SOA cd": "servfail" }, false, "unconfirmed", undefined],
     ["on but not validated", { "good.nz DS": ["1 13 2 ab"], "good.nz SOA": ["x"] }, false, "unconfirmed", undefined],
     ["no such domain", { "good.nz DS": "nxdomain", "good.nz SOA": "nxdomain" }, false, "unconfirmed", undefined],
@@ -102,10 +114,23 @@ describe("DNSSEC", () => {
   });
 });
 
+it("doesn't call DNSSEC broken after a single failure", async () => {
+  let soa = 0;
+  const c = new Client("production", async (url) => {
+    const q = new URL(url).searchParams;
+    if (q.get("type") === "DS") return Response.json({ Status: 0, Answer: [{ type: 43, data: "1 13 2 ab" }] });
+    if (!q.has("cd") && soa++ === 0) return Response.json({ Status: 2, Comment: ["EDE(7): Signature Expired"] });
+    return Response.json({ Status: 0, AD: true, Answer: [{ type: 6, data: "x" }] });
+  });
+  expect((await checkDnssec(c, D)).status).toBe("unconfirmed");
+});
+
 describe("CAA", () => {
   const cases: Case[] = [
     ["on the domain above", { "good.nz CAA": ['0 issue "letsencrypt.org"'] }, "pass"],
     ["none", {}, "fix", "caa-add"],
+    ["names nobody", { "good.nz CAA": ['0 iodef "mailto:a@good.nz"'] }, "fix", "caa-add"],
+    ["unreadable", { "good.nz CAA": ["\\# 19 00"] }, "unconfirmed"],
     ["lookup failed", { "good.nz CAA": "timeout" }, "unconfirmed"],
   ];
   it.each(cases)("%s", async (_, dns, status, advice) => {
@@ -131,19 +156,29 @@ describe("website", () => {
     expect((await run({ "https://good.nz/": { headers: { "x-powered-by": v } }, "http://good.nz/": toHttps })).software).toBe(want);
   });
   it.each([
-    ["max-age=300", "hsts-longer"], ["max-age=0", "hsts-longer"], ["includeSubDomains", "hsts-add"], ['max-age="31536000"; preload', "pass"],
+    ["max-age=300", "hsts-longer"], ["max-age=0", "hsts-add"], ["includeSubDomains", "hsts-add"], ['max-age="31536000"; preload', "pass"],
   ])("HSTS %s", async (v, want) => {
     expect((await run({ "https://good.nz/": { headers: { "strict-transport-security": v } }, "http://good.nz/": toHttps })).hsts).toBe(want);
   });
   it.each([
     [{ "content-security-policy": "frame-ancestors 'none'" }, "pass"],
     [{ "content-security-policy": "frame-ancestors *", "x-frame-options": "DENY" }, "framing-add"],
+    [{ "x-frame-options": "SAMEORIGIN, SAMEORIGIN" }, "pass"],
+    [{ "x-frame-options": "DENY, SAMEORIGIN" }, "framing-add"],
     [{ "x-frame-options": "ALLOW-FROM https://a.nz" }, "framing-add"],
   ])("framing %j", async (headers, want) => {
     expect((await run({ "https://good.nz/": { headers }, "http://good.nz/": toHttps })).framing).toBe(want);
   });
   it("spots https sending people back to http", async () => {
     expect((await run({ "https://good.nz/": { status: 302, headers: { location: "http://good.nz/" } }, "http://good.nz/": {} })).https).toBe("https-downgrade");
+  });
+  it("doesn't pass https when the visit fails after a redirect", async () => {
+    const r = await run({ "https://good.nz/": { status: 301, headers: { location: "https://www.good.nz/" } }, "https://www.good.nz/": { fail: true }, "http://good.nz/": toHttps });
+    expect(r).toMatchObject({ https: "unconfirmed", redirect: "unconfirmed", hsts: "unconfirmed" });
+  });
+  it("judges the redirect by where it ends", async () => {
+    const r = await run({ "http://good.nz/": toHttps, "https://good.nz/": { status: 302, headers: { location: "http://www.good.nz/" } }, "http://www.good.nz/": {} });
+    expect(r).toMatchObject({ https: "https-downgrade", redirect: "redirect-add" });
   });
   it("never turns a failed visit into pass or fix", async () => {
     expect(new Set(Object.values(await run({})))).toEqual(new Set(["unconfirmed"]));
@@ -163,10 +198,13 @@ describe("website", () => {
 
 describe("report", () => {
   it("covers all 13 checks, even when everything fails", async () => {
-    const w = world({}, {});
-    const r = await runChecks(new (w.client().constructor as any)("production", async () => { throw new Error("down"); }), D, D, "production");
+    const r = (await runChecks(new Client("production", async () => { throw new Error("down"); }), D, D, "production"))!;
     expect(r.results.length).toBe(13);
     expect(new Set(r.results.map((x) => x.status))).toEqual(new Set(["unconfirmed"]));
+  });
+  it("doesn't give email advice for a shared service's address", async () => {
+    const r = (await runChecks(world({}).client("preview"), "a.github.io", "a.github.io", "preview", true))!;
+    expect(new Set(r.results.map((x) => x.status))).toEqual(new Set(["not_available", "unconfirmed"]));
   });
   it("puts high priority fixes first", () => {
     const r = sortResults([

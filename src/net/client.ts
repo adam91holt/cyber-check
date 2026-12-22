@@ -10,7 +10,7 @@ const TYPE_NUMBER: Record<DnsType, number> = { A: 1, SOA: 6, MX: 15, TXT: 16, AA
 export type DnsAnswer =
   | { kind: "ok"; records: string[]; validated: boolean }
   | { kind: "none"; nameExists: boolean; validated: boolean }
-  | { kind: "error"; servfail: boolean };
+  | { kind: "error"; badSignature: boolean };
 
 export interface Hop { url: string; status: number; headers: Headers }
 export type Visit =
@@ -20,7 +20,7 @@ export type Visit =
   | { kind: "refused"; hops: Hop[] }
   | { kind: "error"; hops: Hop[] };
 
-const FAILED: DnsAnswer = { kind: "error", servfail: false };
+const FAILED: DnsAnswer = { kind: "error", badSignature: false };
 
 /** Joins the quoted chunks of a TXT record as DNS-over-HTTPS returns them. */
 export function decodeTxt(data: string): string {
@@ -88,8 +88,8 @@ export class Client {
     }
   }
 
-  dns(name: string, type: DnsType, opts: { skipValidation?: boolean } = {}): Promise<DnsAnswer> {
-    const key = `${name}|${type}|${opts.skipValidation ?? false}`;
+  dns(name: string, type: DnsType, opts: { skipValidation?: boolean; again?: boolean } = {}): Promise<DnsAnswer> {
+    const key = `${name}|${type}|${opts.skipValidation ?? false}|${opts.again ?? false}`;
     let hit = this.dnsCache.get(key);
     if (!hit) {
       hit = this.lookup(name, type, opts.skipValidation ?? false).catch(() => FAILED);
@@ -114,9 +114,12 @@ export class Client {
     });
     if (text === null) return FAILED;
     const body = JSON.parse(text) as {
-      Status?: unknown; TC?: unknown; AD?: unknown; Answer?: { type?: unknown; data?: unknown }[];
+      Status?: unknown; Comment?: unknown; TC?: unknown; AD?: unknown; Answer?: { type?: unknown; data?: unknown }[];
     };
-    if (body.Status === 2) return { kind: "error", servfail: true };
+    if (body.Status === 2) {
+      // Extended DNS errors 5 to 12 mean the DNSSEC signatures themselves are wrong or missing.
+      return { kind: "error", badSignature: /EDE\((?:[5-9]|1[0-2])\)/.test(JSON.stringify(body.Comment ?? "")) };
+    }
     if ((body.Status !== 0 && body.Status !== 3) || body.TC === true) return FAILED;
     const validated = body.AD === true;
     const records = (Array.isArray(body.Answer) ? body.Answer : [])

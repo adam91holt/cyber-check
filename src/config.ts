@@ -18,9 +18,10 @@ export const LIMITS = {
   siteTimeoutMs: 8000,
   totalMs: 25000,
   /** DNS lookups plus website visits for one check. Workers' free plan allows 50. */
-  requests: 46,
+  requests: 48,
   /** Workers allows six open connections at once. */
   concurrency: 5,
+  checksAtOnce: 20,
   redirects: 4,
   evidenceChars: 300,
 } as const;

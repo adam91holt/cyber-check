@@ -35,10 +35,17 @@ export const sortResults = (results: Result[]): Result[] =>
     PRIORITY_RANK[a.priority ?? "low"] - PRIORITY_RANK[b.priority ?? "low"] ||
     ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 
-export async function runChecks(c: Client, host: string, domain: string, mode: Mode): Promise<Report> {
+const NOT_YOURS: CheckId[] = ["spf", "dmarc", "mx", "dkim", "dnssec", "caa"];
+
+/** Null means the domain doesn't exist, so there is nothing to report on. */
+export async function runChecks(c: Client, host: string, domain: string, mode: Mode, shared = false): Promise<Report | null> {
+  const exists = await c.dns(domain, "SOA");
+  if (exists.kind === "none" && !exists.nameExists) return null;
   // The website goes first so a long SPF record can't use up its share of requests.
   const website = checkWebsite(c, host);
-  const rest = [checkSpf(c, domain), checkDmarc(c, domain), checkMx(c, domain), checkDnssec(c, domain), checkCaa(c, host, domain), checkDkim(c, domain)];
+  const rest: Promise<Finding>[] = shared ? NOT_YOURS.map(async (id): Promise<Finding> => ({
+    id, status: "unconfirmed", summary: "This address belongs to a shared service, so these settings are the service's, not yours. If you have your own domain, check that.",
+  })) : [checkSpf(c, domain), checkDmarc(c, domain), checkMx(c, domain), checkDnssec(c, domain), checkCaa(c, host, domain), checkDkim(c, domain)];
   const findings = [...(await website), ...(await Promise.all(rest))];
   return {
     host, domain, checkedAt: new Date().toISOString(), rulesVersion: RULES_VERSION, mode,

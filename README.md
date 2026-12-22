@@ -27,7 +27,9 @@ npm run dev     # http://127.0.0.1:8787, in preview mode
 
 **Preview mode** is the default. DNS checks work for any domain, but website visits are limited to the short list in `src/config.ts`, because they would come from your own computer. Only `MODE=production` lifts that.
 
-**Never point a tunnel straight at `wrangler dev`.** It also serves debugging pages. Run `node scripts/preview-proxy.mjs` and point the tunnel at port 8788.
+**Never point a tunnel straight at `wrangler dev`.** It also serves debugging pages. Run `npm run preview-proxy` and point a **Cloudflare** Tunnel at port 8788. Other tunnels won't set the visitor address the rate limit relies on.
+
+`npm run dev` switches off wrangler's request traces, which would otherwise save looked-up domains to disk. The local rate limiter still keeps some in `.wrangler/`, so delete that folder when you finish.
 
 ## Where things are
 

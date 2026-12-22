@@ -1,7 +1,8 @@
 import { parse } from "tldts";
 
+/** "shared" means the name sits under a service such as github.io, which controls its email and DNS. */
 export type HostResult =
-  | { ok: true; host: string; domain: string }
+  | { ok: true; host: string; domain: string; shared: boolean }
   | { ok: false; reason: string };
 
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
@@ -25,7 +26,7 @@ export function validateHost(raw: string): HostResult {
     return { ok: false, reason: "We don't recognise that ending. Check the spelling of the address." };
   }
   if (!info.domain) return { ok: false, reason: "That's a shared ending, not one organisation's address." };
-  return { ok: true, host, domain: info.domain };
+  return { ok: true, host, domain: info.domain, shared: info.isPrivate === true };
 }
 
 /** Accepts what people paste: a name or a full web address. */

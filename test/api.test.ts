@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { handle, type Env } from "../src/index.ts";
+import { callerKey, handle, type Env } from "../src/index.ts";
 import { world } from "./helpers.ts";
 
 const allow = { limit: async () => ({ success: true }) } as RateLimit;
@@ -32,6 +32,16 @@ describe("api", () => {
     expect((await handle(post(good), { ...env, LIMIT_TARGET: deny })).status).toBe(429);
   });
   it("stays shut if the limits aren't set up", async () => expect((await handle(post(good), { MODE: "production" })).status).toBe(503));
+  it("treats one IPv6 network as one caller", () => {
+    expect(callerKey("2606:4700:1:2::1")).toBe(callerKey("2606:4700:1:2:ffff::9"));
+    expect(callerKey("2606:4700:1:3::1")).not.toBe(callerKey("2606:4700:1:2::1"));
+    expect(callerKey("8.8.8.8")).toBe("8.8.8.8");
+  });
+  it("says so when a domain doesn't exist", async () => {
+    const res = await handle(post(good), env, world({ "good.nz SOA": "nxdomain" }).fetcher);
+    expect(res.status).toBe(400);
+    expect(await res.text()).toContain("couldn't find that domain");
+  });
   it("only accepts POST", async () => expect((await handle(new Request("https://check.nz/api/check"), env)).status).toBe(405));
   it("is a preview when the mode is missing", async () => {
     const res = await handle(new Request("https://check.nz/api/config"), {});
