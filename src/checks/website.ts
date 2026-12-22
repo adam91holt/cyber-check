@@ -12,7 +12,14 @@ const trail = (v: Visit) => v.hops.map((h) => `${h.status} ${h.url.split("?")[0]
 
 function why(v: Visit): string {
   if (v.kind === "no-address") return "We couldn't find a website at this address.";
-  if (v.kind === "refused" && v.odd) return "The site sent us on to an unusual kind of web address, so we didn't follow it.";
+  if (v.kind === "refused" && v.why) {
+    return {
+      odd: "The site sent us on to an unusual kind of web address, so we didn't follow it.",
+      name: "The site sent us on to something that isn't an ordinary website name, so we didn't follow it.",
+      "opted-out": "The site sent us on to an address whose owner has asked us not to check it.",
+      preview: "The site sent us on to an address this preview doesn't open.",
+    }[v.why];
+  }
   if (v.kind === "error" && v.loop) return "The site kept sending us from one address to another, so we stopped. Visitors may have the same problem.";
   if (v.kind === "refused") return "The address points somewhere that isn't on the public internet, so we didn't visit it.";
   return "We couldn't connect. The site may be down, slow or blocking automated visits.";

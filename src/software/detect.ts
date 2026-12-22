@@ -38,7 +38,7 @@ const LIBRARY_FILES = LIBRARIES.map(([id, names, dirs]) => ({
 
 /** Safe to show: one line, no control or direction-changing characters, 120 characters at most. */
 const tidy = (s: string, max = 120) =>
-  hideEmails(s.slice(0, 1000).replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "")).replace(HIDDEN_CHARS, " ").replace(/\s+/g, " ").trim().slice(0, max).replace(/[\ud800-\udbff]$/, "");
+  hideEmails(s.slice(0, 1000).replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, "")).replace(HIDDEN_CHARS, " ").replace(/\s+/g, " ").trim().slice(0, max).replace(/[\ud800-\udbff]$/, "");
 const under = (host: string, suffix: string) => host === suffix || host.endsWith(`.${suffix}`);
 const dnsName = (s: string) => s.trim().toLowerCase().replace(/\.$/, "");
 const own = <T>(table: Record<string, T>, key: string): T | undefined => (Object.hasOwn(table, key) ? table[key] : undefined);
@@ -52,9 +52,12 @@ class Findings {
     const seen = v && parseVersion(v) ? v : null;
     const line = tidy(evidence);
     const old = this.byId.get(id);
+    // Any site can borrow a file from a platform. Weebly is the exception, because its files are all it shows.
+    const fileOnly = evidence.startsWith("File: ") && id !== "weebly";
+    if (old && !fileOnly) delete old.fileOnly;
     if (!old) {
       const [name, kind, byProvider] = PRODUCTS[id];
-      this.byId.set(id, { id, name, kind, confidence, evidence: [line], version: seen, managed: managed ?? byProvider });
+      this.byId.set(id, { id, name, kind, confidence, evidence: [line], version: seen, managed: managed ?? byProvider, ...(fileOnly ? { fileOnly: true as const } : {}) });
       return;
     }
     const better = seen !== null && (old.version === null || RANK[confidence] < RANK[old.confidence] ||
@@ -310,4 +313,4 @@ export function detectSoftware(page: PageInput | null, dns: DnsInput): { found: 
 
 /** A hosted website service that does the updating itself. */
 export const isPlatform = (d: RawDetection): boolean =>
-  d.managed && d.confidence !== "hint" && d.evidence.some((e) => !e.startsWith("File: ")) && (d.kind === "builder" || d.kind === "shop" || d.id === "hubspot");
+  d.managed && d.confidence !== "hint" && !d.fileOnly && (d.kind === "builder" || d.kind === "shop" || d.id === "hubspot");

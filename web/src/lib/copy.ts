@@ -52,6 +52,7 @@ export function verdict(r: Report): { title: string; line: string } {
   const own = unsure.filter((x) => !(r.shared && x.area !== "website")); // a shared service's settings aren't a gap in the check
   const gaps = [
     own.length && (fixes.length || passes.length) ? `We couldn't confirm ${plural(own.length, "check")}.` : "",
+    r.shared && (fixes.length || passes.length) ? "The email and domain settings belong to the shared service, so we didn't judge those." : "",
     missing.length ? "The website and software checks weren't run in this preview." : "",
   ];
   return { title, line: [line, ...gaps].filter(Boolean).join(" ") };

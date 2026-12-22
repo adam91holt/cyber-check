@@ -11,7 +11,7 @@ const LOOKUP_FAILED = "The lookup didn't work this time, so we can't say either 
 
 const isSpf = (r: string) => /^v=spf1( |$)/i.test(r);
 
-interface SpfState { lookups: number; broken: string | null; incomplete: boolean; viaRedirect: boolean; /** The entry that lets everyone in. */ open: string | null }
+interface SpfState { lookups: number; broken: string | null; incomplete: boolean; viaRedirect: boolean; /** The entry that lets everyone in. */ open: string | null; v4: number; v6: number }
 
 const prefix = (text: string | undefined, max: number) => text === undefined || (/^\d{1,3}$/.test(text) && Number(text) <= max);
 
@@ -37,8 +37,23 @@ export function validSpfTerm(raw: string): boolean {
   }
 }
 
-/** Walks includes to count lookups. Returns the qualifier on "all", or null if there isn't one. */
-async function walkSpf(c: Client, record: string, s: SpfState, path: string[]): Promise<string | null> {
+/** Adds the share of all addresses this entry lets in. True once that's half of IPv4, or all of the IPv6 in public use. */
+function widens(term: string, s: SpfState): boolean {
+  const m = /^\+?(ip4|ip6|a|mx)(?::[^/]+)?(?:\/(\d+))?(?:\/\/(\d+))?$/i.exec(term);
+  const kind = m?.[1]?.toLowerCase();
+  if (!m || !kind) return false;
+  const v4 = kind === "ip6" ? 32 : Number(m[2] ?? 32), v6 = kind === "ip6" ? Number(m[2] ?? 128) : kind === "ip4" ? 128 : Number(m[3] ?? 128);
+  if (v4 < 32) s.v4 += 2 ** -v4;
+  if (v6 < 128) s.v6 += 2 ** -v6;
+  return s.v4 >= 0.5 || s.v6 >= 0.125;
+}
+
+/**
+ * Walks includes to count lookups. Returns the qualifier on "all", or null if there isn't one.
+ * "+" also means a range or an included list lets anyone in. `counts` is false inside an entry that doesn't approve senders.
+ */
+async function walkSpf(c: Client, record: string, s: SpfState, path: string[], counts = true): Promise<string | null> {
+  const own = path.length === 1; // the visitor's record, not somebody else's
   let redirect: string | null = null;
   const terms = record.trim().split(/\s+/).slice(1);
   const mistake = terms.find((t) => !validSpfTerm(t));
@@ -47,24 +62,24 @@ async function walkSpf(c: Client, record: string, s: SpfState, path: string[]): 
     if (s.lookups > 10 || s.broken || s.incomplete) return null;
     const all = /^([+\-~?]?)all$/i.exec(term);
     if (all) return all[1] || "+"; // nothing after "all" counts
-    const include = /^[+\-~?]?include:(.+)$/i.exec(term);
+    if (counts && widens(term, s)) { if (own) s.open = term; return "+"; }
+    const include = /^([+\-~?]?)include:(.+)$/i.exec(term);
     const red = /^redirect=(.+)$/i.exec(term);
-    // A range that covers every address, or a list that itself allows everyone, lets any sender through.
-    if (/^\+?(?:ip4:[^/]+|ip6:[^/]+|(?:a|mx)(?::[^/]+)?)\/0$/i.test(term)) { s.open ??= term; return "+"; }
     if (red) redirect = red[1]!;
     else if (include) {
-      const ends = await follow(c, include[1]!, term, s, path);
-      if (ends === "+" && /^\+?include:/i.test(term) && !s.broken && !s.incomplete && s.lookups <= 10) { s.open = term; return "+"; }
+      const approves = include[1] === "" || include[1] === "+";
+      const ends = await follow(c, include[2]!, term, s, path, counts && approves);
+      if (ends === "+" && approves && !s.broken && !s.incomplete && s.lookups <= 10) { if (own) s.open = term; return "+"; }
     } else if (/^[+\-~?]?(a|mx|ptr)([:/].*)?$/i.test(term) || /^[+\-~?]?exists:/i.test(term)) s.lookups++;
   }
   if (redirect && !s.broken && !s.incomplete) {
-    s.viaRedirect = true;
-    return follow(c, redirect, `redirect=${redirect}`, s, path);
+    if (own) s.viaRedirect = true;
+    return follow(c, redirect, `redirect=${redirect}`, s, path, counts);
   }
   return null;
 }
 
-async function follow(c: Client, name: string, term: string, s: SpfState, path: string[]): Promise<string | null> {
+async function follow(c: Client, name: string, term: string, s: SpfState, path: string[], counts: boolean): Promise<string | null> {
   s.lookups++;
   if (s.lookups > 10) return null;
   if (name.includes("%")) { // depends on each sender, so it can't be followed
@@ -77,7 +92,7 @@ async function follow(c: Client, name: string, term: string, s: SpfState, path: 
   if (answer.kind === "error") { s.incomplete = true; return null; }
   const found = answer.kind === "ok" ? answer.records.filter(isSpf) : [];
   if (found.length !== 1) { s.broken = term; return null; }
-  const result = await walkSpf(c, found[0]!, s, [...path, target]);
+  const result = await walkSpf(c, found[0]!, s, [...path, target], counts);
   if (s.broken) s.broken = term; // name the entry in the visitor's own record, not one they can't change
   return result;
 }
@@ -104,7 +119,7 @@ export async function checkSpf(c: Client, domain: string): Promise<Finding> {
   if (ignored) {
     return { id: "spf", status: "fix", priority: "high", advice: "spf-after-all", summary: `Part of your list is ignored because it comes after "all": ${ignored}`, evidence };
   }
-  const s: SpfState = { lookups: 0, broken: null, incomplete: false, viaRedirect: false, open: null };
+  const s: SpfState = { lookups: 0, broken: null, incomplete: false, viaRedirect: false, open: null, v4: 0, v6: 0 };
   const all = await walkSpf(c, evidence, s, [domain]);
   if (s.broken) {
     return { id: "spf", status: "fix", priority: "medium", advice: "spf-broken", summary: `Part of your list doesn't work: ${s.broken}`, evidence };
@@ -120,7 +135,7 @@ export async function checkSpf(c: Client, domain: string): Promise<Finding> {
     return { id: "spf", status: "pass", summary: "You have a list of who can send email as you, and it asks others to be suspicious of anyone else.", evidence };
   }
   if (s.viaRedirect) {
-    return { id: "spf", status: "fix", priority: all === "+" ? "high" : "medium", advice: "spf-redirect", evidence, ...(all === "+" ? { facts: { anyone: true } } : {}), summary: "Your list is kept somewhere else, and that list doesn't ask anyone to be suspicious of other senders." };
+    return { id: "spf", status: "fix", priority: all === "+" ? "high" : "medium", advice: "spf-redirect", evidence, ...(all === "+" ? { facts: { anyone: true } } : {}), summary: all === "+" ? "Your list is kept somewhere else, and that list lets anyone at all send email as you." : "Your list is kept somewhere else, and that list doesn't ask anyone to be suspicious of other senders." };
   }
   return {
     id: "spf", status: "fix", priority: all === "+" ? "high" : "medium", advice: "spf-ending", evidence, ...(all === "+" ? { facts: { anyone: true } } : {}),
@@ -161,11 +176,15 @@ export async function checkDmarc(c: Client, domain: string): Promise<Finding> {
     return { id: "dmarc", status: "fix", priority: "high", advice: "dmarc-policy", facts: ignored, summary: "Your DMARC record doesn't have a policy that mail systems will recognise.", evidence };
   }
   const sp = tags.get("sp");
-  if (sp !== undefined && !["none", "quarantine", "reject"].includes(sp)) {
-    return { id: "dmarc", status: "fix", priority: "high", advice: "dmarc-policy", facts: ignored, summary: "The subdomain part of your DMARC record (sp=) isn't one mail systems will recognise, so they may ignore the whole policy.", evidence };
+  const wrong = ["sp", "np"].find((t) => tags.has(t) && !["none", "quarantine", "reject"].includes(tags.get(t)!));
+  if (wrong) {
+    return { id: "dmarc", status: "fix", priority: "high", advice: "dmarc-policy", facts: ignored, summary: `The subdomain part of your DMARC record (${wrong}=) isn't one mail systems will recognise, so they may ignore the whole policy.`, evidence };
   }
   const fakes = policy === "reject" ? "refused" : "junk";
   const pct = tags.get("pct");
+  if (policy === "quarantine" && (pct === "0" || tags.get("t") === "y")) {
+    return { id: "dmarc", status: "fix", priority: "medium", advice: "dmarc-partial", facts: { fakes: "inbox", watching: true }, summary: "Your DMARC policy is only being tested, so it doesn't stop any fake email yet.", evidence };
+  }
   if (tags.get("t") === "y" || (pct !== undefined && pct !== "100")) {
     return { id: "dmarc", status: "fix", priority: "medium", advice: "dmarc-partial", facts: { fakes: "partly" }, summary: "Your DMARC policy is only partly switched on.", evidence };
   }

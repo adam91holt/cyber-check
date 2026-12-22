@@ -41,7 +41,7 @@ npm run dev:web # quicker reloads while working on the site. Needs npm run dev a
 
 **Never point a tunnel straight at `wrangler dev`.** It also serves debugging pages. Run `npm run preview-proxy` and point a **Cloudflare** Tunnel at port 8788. Other tunnels won't set the visitor address the rate limit relies on.
 
-`npm run dev` switches off wrangler's request traces, which would otherwise save looked-up domains to disk. The local rate limiter also writes addresses down, so `scripts/dev.sh` keeps its files in memory (`/dev/shm`) and deletes them when it stops. Without `/dev/shm` it uses a temporary folder on disk instead.
+`npm run dev` switches off wrangler's request traces, which would otherwise save looked-up domains to disk. The local rate limiter also writes addresses down, so `scripts/dev.sh` keeps its files in memory (`/dev/shm`) and deletes them when it stops. Without `/dev/shm`, such as on a Mac, it asks you to set `STATE_ON_DISK=yes`.
 
 ## Where things are
 

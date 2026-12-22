@@ -187,7 +187,7 @@ export const ADVICE: Record<AdviceId, Advice> = {
     why: "The record is there but doesn't contain a policy mail systems will recognise.",
     example: "A volunteer sets up the record from memory and types \"p=block\", which isn't one of the choices. Everyone thinks fake email is being stopped, but mail systems may ignore the instruction.",
     seriousness: "Serious, because it looks finished but may be doing nothing. It's usually a small edit.",
-    steps: ["Make sure the record starts with v=DMARC1; with capitals and the semicolon, then has a policy: p=none, p=quarantine or p=reject.", "If it has an sp= part, that has to be one of the same three words.", "Start with p=none if you aren't sure all your real email passes."],
+    steps: ["Make sure the record starts with v=DMARC1; with capitals and the semicolon, then has a policy: p=none, p=quarantine or p=reject.", "If it has an sp= or np= part, that has to be one of the same three words.", "Start with p=none if you aren't sure all your real email passes."],
     who: DNS_PERSON, setups: DMARC_ROLLOUT, recheck: DNS_RECHECK,
   },
   "dmarc-enforce": {

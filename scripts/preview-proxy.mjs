@@ -52,7 +52,8 @@ export function createProxy(app, files = []) {
   const allowed = new Map([...ALLOWED, ...files.map((f) => [f, READ])]);
   const server = http.createServer((req, res) => { serve(req, res).catch(() => refuse(res, 500, "Something went wrong.")); });
   const serve = async (req, res) => {
-    res.setTimeout(60000, () => res.destroy()); // nobody gets to hold a connection open by reading slowly
+    const limit = setTimeout(() => res.destroy(), 90000); // nobody gets to hold a connection open by reading slowly
+    res.on("close", () => clearTimeout(limit));
     // Compared exactly, before any decoding. Query strings are dropped.
     const path = (req.url ?? "").split("?")[0];
     if (!allowed.get(path)?.includes(req.method)) return refuse(res, 404, "Not found");

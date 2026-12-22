@@ -1,4 +1,4 @@
-import { DOH_URL, LIMITS, PREVIEW_SITES, USER_AGENT, type Mode } from "../config.ts";
+import { DOH_URL, LIMITS, optedOut, PREVIEW_SITES, USER_AGENT, type Mode } from "../config.ts";
 import { validateHost } from "./hostname.ts";
 import { isPublicAddress } from "./ip.ts";
 import { tidy } from "./tidy.ts";
@@ -18,7 +18,7 @@ export type Visit =
   | { kind: "page"; hops: Hop[]; last: Hop; html: string | null; truncated: boolean }
   | { kind: "elsewhere"; hops: Hop[]; to: URL }
   | { kind: "no-address"; hops: Hop[] }
-  | { kind: "refused"; hops: Hop[]; /** A port, login or scheme no ordinary homepage uses. */ odd?: true }
+  | { kind: "refused"; hops: Hop[]; why?: "odd" | "name" | "opted-out" | "preview" }
   | { kind: "error"; hops: Hop[]; /** Too many redirects. */ loop?: true };
 
 const FAILED: DnsAnswer = { kind: "error", badSignature: false };
@@ -197,10 +197,11 @@ export class Client {
           !target.ok || url.port !== "" || url.username !== "" || url.password !== "" ||
           (url.protocol !== "http:" && url.protocol !== "https:")
         ) {
-          return { kind: "refused", hops, ...(target.ok ? { odd: true as const } : {}) };
+          return { kind: "refused", hops, why: target.ok ? "odd" : "name" };
         }
         if (target.domain !== start.domain) return { kind: "elsewhere", hops, to: url };
-        if (!this.canVisit(target.host)) return { kind: "refused", hops };
+        if (optedOut(target.host)) return { kind: "refused", hops, why: "opted-out" };
+        if (!this.canVisit(target.host)) return { kind: "refused", hops, why: "preview" };
         const state = await this.addressState(target.host);
         if (state === "blocked") return { kind: "refused", hops };
         if (state === "none") return { kind: "no-address", hops };

@@ -217,7 +217,7 @@ export function Results({ report, example, took, reduced, scene, preview, onAgai
             const ran = list.filter((r) => r.status !== "not_available");
             const good = ran.filter((r) => r.status === "pass").length;
             return (
-              <Section key={a.id} id={a.id} tint={i % 2 === 0} title={a.question} lead={ran.length ? `${a.name}: ${good} of ${ran.length} checks passed.` : undefined}>
+              <Section key={a.id} id={a.id} tint={i % 2 === 0} title={a.question} lead={report.shared && a.id !== "website" ? "This address belongs to a shared service, so these settings are the service's, not yours." : ran.length ? `${a.name}: ${good} of ${ran.length} checks passed.` : undefined}>
                 {a.id === "email" && ownEmail && !report.shared && <div className="mb-4"><MailFlow results={report.results} reduced={reduced} /></div>}
                 {ran.length ? <Area list={ran} ranks={ranks} />
                   : <Card className="p-6 sm:p-9"><h3 className="text-2xl">Not checked in this preview</h3><p className="mt-2 max-w-2xl">These {list.length} checks need us to open the homepage, and this preview only opens {preview}. They'll run for every address once the site is live.</p></Card>}

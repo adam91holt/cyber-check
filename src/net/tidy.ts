@@ -1,5 +1,5 @@
 /** Masks the name part, but leaves things like "bootstrap@4.6.2" alone. */
-export const hideEmails = (text: string): string => text.replace(/[^\s@:,;<>"'=/]{1,64}@(?=(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,})/gi, "***@");
+export const hideEmails = (text: string): string => text.includes("@") ? text.replace(/[^\s@:,;<>"'=/]{1,64}@(?=(?:[\p{L}\p{N}\p{M}-]{1,63}\.){1,8}[\p{L}\p{M}]{2,})/gu, "***@") : text;
 
 /**
  * Everything quoted from someone else's records passes through here: hidden characters go, the name part

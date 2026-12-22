@@ -41,6 +41,8 @@ export interface RawDetection {
   version: string | null;
   /** True when the provider does the updating (Squarespace, Shopify, Cloudflare...). */
   managed: boolean;
+  /** The only sign is a file the page loads, which a site on another system could borrow. */
+  fileOnly?: true;
 }
 
 export interface Detected extends RawDetection {

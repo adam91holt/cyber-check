@@ -37,6 +37,9 @@ function fixIsNewer(item: Detected, fixedIn: string[], cycles: Cycle[]): boolean
 /** An ID for a known weakness beside someone's site reads as "this site has it", which we haven't tested. */
 const plainTitle = (title: string, product: string): string => (/\bCVE-\d/i.test(title) ? `Security notice for ${product}` : title);
 
+/** For a title that only mentions a product, so it keeps its meaning. */
+const withoutIds = (title: string): string => title.replace(/\bCVE-\d{4}-\d+(?:\s*(?:,|&|and)+\s*CVE-\d{4}-\d+)*/i, "Security notice").replace(/\s*\(?\bCVE-\d{4}-\d+\)?/gi, "");
+
 /** Chooses articles for one report. Needs no network, so the checked site never affects a request. */
 export function pickNews(items: Detected[], feeds: Feeds, now: Date = new Date()): News {
   const found = new Map<string, Detected>();
@@ -62,6 +65,6 @@ export function pickNews(items: Detected[], feeds: Feeds, now: Date = new Date()
     .filter((a: Article) => (a.product === null || a.source === SOURCES.ncsc.name) && a.published >= daysAgo(now, GENERAL.days) && !shown.has(a.url))
     .sort(newestFirst)
     .slice(0, GENERAL.max)
-    .map((a) => { const own = items.find((i) => i.id === a.product || a.title.toLowerCase().includes(i.name.toLowerCase())); return own ? { ...a, title: plainTitle(a.title, own.name) } : a; });
+    .map((a) => { const own = items.find((i) => i.id === a.product); return own ? { ...a, title: plainTitle(a.title, own.name) } : items.some((i) => a.title.toLowerCase().includes(i.name.toLowerCase())) ? { ...a, title: withoutIds(a.title) } : a; });
   return { related, general, sources: feeds.sources };
 }
