@@ -45,7 +45,9 @@ function rangeOf(term: string): [v4: number, v6: number] | null {
   const m = /^\+?(ip4|ip6|a|mx)(?::[^/]+)?(?:\/(\d+))?(?:\/\/(\d+))?$/i.exec(term);
   const kind = m?.[1]?.toLowerCase();
   if (!m || !kind) return null;
-  if (/^\+?ip6:(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/i.test(term)) return null; // private ranges can't send across the internet
+  // Ranges that stay inside private addresses can't send across the internet. A shorter prefix would reach outside them.
+  const size = Number(m[2] ?? 128);
+  if ((/^\+?ip6:f[cd][0-9a-f]{2}:/i.test(term) && size >= 7) || (/^\+?ip6:fe[89ab][0-9a-f]:/i.test(term) && size >= 10)) return null;
   // An IPv6 address keeps its colons, so the pattern above still ends at the first slash.
   return [kind === "ip6" ? 32 : Number(m[2] ?? 32), kind === "ip6" ? Number(m[2] ?? 128) : kind === "ip4" ? 128 : Number(m[3] ?? 128)];
 }

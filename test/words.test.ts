@@ -83,6 +83,7 @@ describe("what happens to a fake email", () => {
     expect((await at("v=spf1 -exists:x.nz -all", { "x.nz A": ["192.0.2.1"] })).status).toBe("pass");
     expect((await at("v=spf1 exists:%{d} -all", { "good.nz A": ["192.0.2.1"] })).status).toBe("fix");
     for (const own of ["fe80::/10", "fc00::/7", "fd00::/8"]) expect((await at(`v=spf1 mx ip6:${own} -all`)).status, own).toBe("pass");
+    for (const all of ["fd00::/0", "fe80::/0", "fc00::/6"]) expect((await at(`v=spf1 ip6:${all} -all`)).status, all).toBe("fix");
     for (const part of ["exists:%{i}.x.nz", "include:%{i}.x.nz", "a:%{i}.x.nz"]) expect((await at(`v=spf1 ${part} -all`)).summary, part).toContain("couldn't read that part");
   });
   it("sends people to the other list when a redirect leads somewhere too open", async () => {
@@ -152,6 +153,8 @@ describe("smaller rules from the second review", () => {
     expect(news("Elementor")).toBe("Security notice affecting Elementor");
     article.title = "CVE-2026-1111 in Elementor (CVE-2026-2222 and CVE-2026-3333)";
     expect(news("Elementor")).toBe("Security notice in Elementor");
+    article.title = "CVE-2026-1111 in WordPress and CVE-2026-2222 in Elementor";
+    expect(news("Elementor")).toBe("Security notice in WordPress and in Elementor");
   });
   it("masks an email address in a generator tag", () => {
     const { found } = detectSoftware({ url: "https://good.nz/", headers: new Headers(), html: `<meta name="generator" content="Joomla! jane@example.org">` }, { mx: [], ns: [], txt: [], cname: [] });

@@ -38,7 +38,7 @@ function fixIsNewer(item: Detected, fixedIn: string[], cycles: Cycle[]): boolean
 const plainTitle = (title: string, product: string): string => (/\bCVE-\d/i.test(title) ? `Security notice for ${product}` : title);
 
 /** For a title that only mentions a product, so it keeps its meaning. */
-const withoutIds = (title: string): string => title.replace(/\bCVE-\d{4}-\d+(?:(?:\s|,|&|\band\b)+CVE-\d{4}-\d+)*/i, "Security notice").replace(/(?:[\s,&]|\band\b)*\(?\bCVE-\d{4}-\d+\)?/gi, "").replace(/[\s,&(]+$/, "");
+const withoutIds = (title: string): string => title.replace(/\bCVE-\d{4}-\d+(?:(?:\s|,|&|\band\b)+CVE-\d{4}-\d+)*/i, "Security notice").replace(/[\s,&]*\(?\bCVE-\d{4}-\d+\)?/gi, "").replace(/(?:[\s,&(]|\band\b)+$/, "");
 
 /** Chooses articles for one report. Needs no network, so the checked site never affects a request. */
 export function pickNews(items: Detected[], feeds: Feeds, now: Date = new Date()): News {
