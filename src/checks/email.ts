@@ -45,6 +45,7 @@ function rangeOf(term: string): [v4: number, v6: number] | null {
   const m = /^\+?(ip4|ip6|a|mx)(?::[^/]+)?(?:\/(\d+))?(?:\/\/(\d+))?$/i.exec(term);
   const kind = m?.[1]?.toLowerCase();
   if (!m || !kind) return null;
+  if (/^\+?ip6:(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/i.test(term)) return null; // private ranges can't send across the internet
   // An IPv6 address keeps its colons, so the pattern above still ends at the first slash.
   return [kind === "ip6" ? 32 : Number(m[2] ?? 32), kind === "ip6" ? Number(m[2] ?? 128) : kind === "ip4" ? 128 : Number(m[3] ?? 128)];
 }
@@ -73,6 +74,7 @@ async function walkSpf(c: Client, record: string, s: SpfState, path: string[], c
   for (const term of terms) {
     if (s.lookups > 10 || s.broken || s.incomplete) return null;
     const all = /^([+\-~?]?)all$/i.exec(term);
+    const known = term.replace(/%\{d\}/gi, path[path.length - 1]!); // the only changing part we can fill in
     if (all) return all[1] || "+"; // nothing after "all" counts
     if (counts && widens(term, s)) {
       // Read the rest of the ranges too, so the report can name them all and say how much they cover together.
@@ -84,17 +86,20 @@ async function walkSpf(c: Client, record: string, s: SpfState, path: string[], c
       if (own) s.open = (alone.length ? alone : wide).join(" ") || term;
       return "+";
     }
-    const include = /^([+\-~?]?)include:(.+)$/i.exec(term);
+    const include = /^([+\-~?]?)include:(.+)$/i.exec(known);
     const red = /^redirect=(.+)$/i.exec(term);
     if (red) redirect = red[1]!;
     else if (include) {
       const approves = include[1] === "" || include[1] === "+";
       const ends = await follow(c, include[2]!, term, s, path, counts && approves);
       if (ends === "+" && approves && !s.broken && !s.incomplete && s.lookups <= 10) { if (own) s.open = term; return "+"; }
-    } else if (/^[+\-~?]?(a|mx|ptr)([:/].*)?$/i.test(term)) s.lookups++;
+    } else if (/^[+\-~?]?(a|mx|ptr)([:/].*)?$/i.test(term)) {
+      s.lookups++;
+      if (counts && /^\+?[am]/i.test(term) && known.includes("%")) s.varies = true;
+    }
     else if (/^[+\-~?]?exists:/i.test(term)) {
       s.lookups++;
-      const name = term.slice(term.indexOf(":") + 1);
+      const name = known.slice(known.indexOf(":") + 1);
       if (!counts || !/^\+?exists/i.test(term) || s.lookups > 10) continue;
       if (name.includes("%")) { s.varies = true; continue; }
       // A fixed name gives every sender the same answer, so if it exists, everyone matches.

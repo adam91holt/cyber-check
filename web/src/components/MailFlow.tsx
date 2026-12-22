@@ -53,7 +53,7 @@ export function MailFlow({ results, reduced }: { results: Result[]; reduced: boo
             <m.li key={g.code} initial={reduced ? false : { opacity: 0.25, y: 8 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: 0.35 + i * 0.55, duration: 0.35 }} className="rounded-2xl bg-white px-4 py-3 shadow-card lg:p-5">
               <p className="font-medium leading-snug text-ink"><span className="mr-2 text-[.8125rem] font-semibold text-muted lg:block">{g.code}</span>{g.name}</p>
               <p className={cn("mt-1 flex items-center gap-2 text-[.95rem] lg:mt-3 font-semibold", g.ok ? "text-ink" : "text-blue")}>
-                {!fixed && g.r?.status === "unconfirmed" && g.code !== "DKIM" ? <><CircleHelp aria-hidden className="size-4" />We couldn't tell</> : g.open ? <><CircleHelp aria-hidden className="size-4" />Probably. It lets far too many in</> : g.ok ? <>{g.code === "DMARC" ? <ShieldCheck aria-hidden className="size-4 text-verified" /> : <X aria-hidden className="size-4" strokeWidth={3} />}{g.bad}</> : <><CircleHelp aria-hidden className="size-4" />{g.none}</>}
+                {!fixed && g.r?.status === "unconfirmed" && g.code !== "DKIM" ? <><CircleHelp aria-hidden className="size-4" />We couldn't tell</> : g.open ? <><CircleHelp aria-hidden className="size-4" />It could pass. The list lets far too many in</> : g.ok ? <>{g.code === "DMARC" ? <ShieldCheck aria-hidden className="size-4 text-verified" /> : <X aria-hidden className="size-4" strokeWidth={3} />}{g.bad}</> : <><CircleHelp aria-hidden className="size-4" />{g.none}</>}
               </p>
             </m.li>
           ))}

@@ -81,7 +81,9 @@ describe("what happens to a fake email", () => {
     expect(await at("v=spf1 exists:x.nz -all", { "x.nz A": ["192.0.2.1"] })).toMatchObject({ status: "fix", priority: "high", advice: "spf-open", facts: { anyone: true } });
     expect((await at("v=spf1 exists:x.nz -all")).status).toBe("pass");
     expect((await at("v=spf1 -exists:x.nz -all", { "x.nz A": ["192.0.2.1"] })).status).toBe("pass");
-    for (const part of ["exists:%{i}.x.nz", "include:%{d}.x.nz"]) expect((await at(`v=spf1 ${part} -all`)).summary, part).toContain("couldn't read that part");
+    expect((await at("v=spf1 exists:%{d} -all", { "good.nz A": ["192.0.2.1"] })).status).toBe("fix");
+    for (const own of ["fe80::/10", "fc00::/7", "fd00::/8"]) expect((await at(`v=spf1 mx ip6:${own} -all`)).status, own).toBe("pass");
+    for (const part of ["exists:%{i}.x.nz", "include:%{i}.x.nz", "a:%{i}.x.nz"]) expect((await at(`v=spf1 ${part} -all`)).summary, part).toContain("couldn't read that part");
   });
   it("sends people to the other list when a redirect leads somewhere too open", async () => {
     for (const x of ["v=spf1 ip4:0.0.0.0/0 -all", "v=spf1 include:y.nz -all", "v=spf1 +all"]) {
@@ -148,7 +150,7 @@ describe("smaller rules from the second review", () => {
     expect(news("Drupal")).toBe(article.title);
     article.title = "CVE-2026-1111, CVE-2026-2222, and CVE-2026-33333 affecting Elementor";
     expect(news("Elementor")).toBe("Security notice affecting Elementor");
-    article.title = "CVE-2026-1111 in Elementor (CVE-2026-2222, CVE-2026-3333)";
+    article.title = "CVE-2026-1111 in Elementor (CVE-2026-2222 and CVE-2026-3333)";
     expect(news("Elementor")).toBe("Security notice in Elementor");
   });
   it("masks an email address in a generator tag", () => {
