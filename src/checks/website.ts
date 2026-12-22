@@ -1,12 +1,10 @@
 import type { Client, Hop, Visit } from "../net/client.ts";
+import { judgeCookies, judgeMixed } from "./page.ts";
 import type { CheckId, Finding } from "./types.ts";
 
-const WEBSITE_CHECKS: CheckId[] = ["https", "redirect", "hsts", "framing", "nosniff", "csp", "software"];
-const HEADER_CHECKS: CheckId[] = ["hsts", "framing", "nosniff", "csp", "software"];
+export const WEBSITE_CHECKS: CheckId[] = ["https", "redirect", "hsts", "framing", "nosniff", "csp", "cookies", "mixed", "software"];
+const HEADER_CHECKS: CheckId[] = ["hsts", "framing", "nosniff", "csp", "cookies", "mixed"];
 const HALF_YEAR = 15552000;
-
-/** Branches whose security support has ended. Reviewed with each rules version, not by the clock. */
-const PHP_LAST_UNSUPPORTED: readonly [number, number] = [8, 1];
 
 const isHttps = (h: Hop) => h.url.startsWith("https:");
 const trail = (v: Visit) => v.hops.map((h) => `${h.status} ${h.url}`).join("\n");
@@ -53,7 +51,8 @@ export function judgeHeaders(v: Visit): Finding[] {
   if (v.last.status < 200 || v.last.status > 299) {
     return all(`The site answered with an error (${v.last.status}), so this may not be your real homepage. It may be blocking automated visits.`);
   }
-  return [judgeHsts(v.last.headers), judgeFraming(v.last.headers), judgeNosniff(v.last.headers), judgeCsp(v.last.headers), judgeSoftware(v.last.headers)];
+  const h = v.last.headers;
+  return [judgeHsts(h), judgeFraming(h), judgeNosniff(h), judgeCsp(h), judgeCookies(h, true), judgeMixed(v.html, v.truncated, h)];
 }
 
 function judgeHsts(h: Headers): Finding {
@@ -93,23 +92,17 @@ function judgeCsp(h: Headers): Finding {
   return { id: "csp", status: "fix", priority: "low", advice: "csp-add", summary: "Your pages don't limit what they can load.", ...(value ? { evidence: value } : {}) };
 }
 
-function judgeSoftware(h: Headers): Finding {
-  const shown = [h.get("x-powered-by"), h.get("server")].filter((x) => x !== null).join("; ");
-  const version = /PHP\/(\d+)(?:\.(\d+))?[\w.+~-]*/i.exec(shown);
-  if (!version) return { id: "software", status: "pass", summary: "Your homepage doesn't show a PHP version. We don't look any deeper than that." };
-  const major = Number(version[1]);
-  const minor = Number(version[2] ?? 0);
-  const [m, n] = PHP_LAST_UNSUPPORTED;
-  const old = major < m || (major === m && minor <= n);
-  return old
-    ? { id: "software", status: "fix", priority: "medium", advice: "php-old", summary: "Your site shows a version of PHP that no longer gets updates from its makers. That doesn't prove it's unsafe.", evidence: version[0] }
-    : { id: "software", status: "fix", priority: "low", advice: "php-hide", summary: "Your site shows exactly which version of PHP it runs.", evidence: version[0] };
-}
+/** The secure homepage if we really reached it, which is the only page software can be read from. */
+export const usablePage = (v: Visit): v is Extract<Visit, { kind: "page" }> =>
+  v.kind === "page" && isHttps(v.last) && v.last.status >= 200 && v.last.status < 300;
 
-export async function checkWebsite(c: Client, host: string): Promise<Finding[]> {
-  if (!c.canVisit(host)) {
-    return WEBSITE_CHECKS.map((id) => ({ id, status: "not_available", summary: "Not available in this preview." }));
-  }
-  const [secure, plain] = await Promise.all([c.visit(`https://${host}/`), c.visit(`http://${host}/`)]);
-  return [judgeHttps(secure), judgeRedirect(plain), ...judgeHeaders(secure)];
+/** Runs both visits and hands over each result as soon as it is known. */
+export async function checkWebsite(c: Client, host: string, found: (f: Finding) => void): Promise<Visit> {
+  const secure = c.visit(`https://${host}/`, { read: true });
+  const plain = c.visit(`http://${host}/`);
+  await Promise.all([
+    secure.then((v) => { found(judgeHttps(v)); judgeHeaders(v).forEach(found); }),
+    plain.then((v) => found(judgeRedirect(v))),
+  ]);
+  return secure;
 }

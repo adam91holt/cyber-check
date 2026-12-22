@@ -1,0 +1,102 @@
+import { Check, CircleHelp, FastForward, Wrench, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import type { ScanEvent } from "../../../src/checks/events.ts";
+import type { Result } from "../../../src/checks/run.ts";
+import { AREAS, statusLabel } from "../lib/copy.ts";
+import type { Shown } from "../lib/director.ts";
+import type { Feed } from "../lib/scan.ts";
+import { Button, cn } from "./ui.tsx";
+
+type Plan = Extract<ScanEvent, { t: "plan" }>;
+const DOT = { pass: ["bg-verified text-white", Check], fix: ["bg-blue text-white", Wrench], unconfirmed: ["bg-muted text-white", CircleHelp], not_available: ["bg-line text-muted", CircleHelp] } as const;
+
+function Dot({ r, busy }: { r: Result | undefined; busy: boolean }) {
+  if (!r) return <span className={cn("grid size-6 shrink-0 place-items-center rounded-full border-2 border-line", busy && "border-sky border-t-transparent [animation:spin-slow_.8s_linear_infinite]")} />;
+  const [cls, Icon] = DOT[r.status];
+  return <motion.span initial={{ scale: 0.2 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 520, damping: 20 }} className={cn("grid size-6 shrink-0 place-items-center rounded-full", cls)}><Icon className="size-3.5" strokeWidth={3} /></motion.span>;
+}
+
+/** The words that go with the moving scene. This list is the real thing for anyone using a screen reader. */
+export function ScanView({ feed, tick, shown, host, example, onSkip, onCancel }: {
+  feed: Feed; tick: number; shown: Shown; host: string; example: boolean; onSkip: () => void; onCancel: () => void;
+}) {
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => { title.current?.focus({ preventScroll: true }); scrollTo({ top: 0, behavior: "instant" }); }, []);
+  useEffect(() => { let on = true; feed.plan.promise.then((p) => { if (on) setPlan(p); }).catch(() => {}); return () => { on = false; }; }, [feed]);
+  useEffect(() => { list.current?.querySelector("[data-now]")?.scrollIntoView({ block: "nearest" }); }, [shown.current, shown.station]);
+
+  const total = plan?.checks.filter((c) => c.runs).length ?? 0;
+  const doneCount = shown.revealed.size;
+  const lines = feed.requests.slice(-3);
+  void tick;
+
+  return (
+    <div className="screen relative z-20 flex h-svh flex-col overflow-hidden lg:block">
+      <div className="shell flex items-start justify-between gap-4 pt-5 lg:pt-7">
+        <div className="min-w-0">
+          {example && <p className="mb-1 inline-block rounded-full bg-ink px-3 py-1 text-sm font-semibold text-white">Example<span className="hidden sm:inline">: a made-up organisation</span></p>}
+          <h1 ref={title} tabIndex={-1} className="truncate pb-1 text-[1.6rem] outline-none sm:text-5xl">{plan?.host ?? host}</h1>
+        </div>
+        <div className="flex shrink-0 gap-2 lg:mr-[25.5rem]">
+          <Button kind="quiet" onClick={onSkip} className="min-h-11 px-4 sm:px-5"><FastForward aria-hidden className="size-4" />Skip<span className="hidden sm:inline"> to results</span></Button>
+          <button onClick={onCancel} aria-label="Stop and go back" className="grid size-11 place-items-center rounded-full bg-white text-ink ring-1 ring-line hover:text-blue"><X className="size-5" /></button>
+        </div>
+      </div>
+
+      <div className="min-h-0 flex-[1.15] lg:hidden" />
+
+      <div className="shell relative z-10 mb-3 lg:absolute lg:bottom-9 lg:left-[max(1.25rem,calc((100vw-1240px)/2))] lg:mb-0 lg:w-auto lg:max-w-[calc(100vw-30rem)]">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.p key={shown.caption} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.22 }}
+            className="mx-auto w-fit max-w-xl rounded-2xl bg-ink px-5 py-3 text-center text-base font-medium leading-snug text-white shadow-lift sm:text-lg lg:mx-0 lg:text-left">
+            {shown.caption}
+          </motion.p>
+        </AnimatePresence>
+      </div>
+      <p className="sr-only" role="status">{shown.caption}</p>
+
+      <section aria-label="Checks" className="flex min-h-0 flex-1 flex-col rounded-t-[1.75rem] bg-white shadow-lift lg:absolute lg:inset-y-6 lg:right-6 lg:w-96 lg:rounded-[1.75rem]">
+        <div className="px-5 pt-5 lg:px-7 lg:pt-7">
+          <div className="flex items-baseline justify-between">
+            <h2 className="font-sans text-base font-semibold tracking-normal text-ink">Checking</h2>
+            <p className="text-sm tabular-nums text-muted">{total ? `${doneCount} of ${total}` : "Starting"}</p>
+          </div>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full origin-left rounded-full bg-blue transition-transform duration-500 ease-soft" style={{ transform: `scaleX(${total ? doneCount / total : 0.03})` }} /></div>
+        </div>
+        <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-5 py-4 lg:px-7">
+          {AREAS.map((a) => {
+            const checks = plan?.checks.filter((c) => c.area === a.id) ?? [];
+            if (!checks.length) return null;
+            return (
+              <div key={a.id} className="mb-5">
+                <h3 className={cn("mb-2 text-xl transition-colors", (shown.station === a.id || (a.id === "website" && shown.station === "software")) && "text-blue")}>{a.name}</h3>
+                <ul>
+                  {checks.map((c) => {
+                    const r = shown.revealed.get(c.id), now = shown.current === c.id || (c.id === "software" && shown.station === "software" && !r);
+                    return (
+                      <li key={c.id} data-now={now || undefined} className={cn("flex items-center gap-3 py-1.5 text-[.95rem] leading-snug", !c.runs && "opacity-60")}>
+                        <Dot r={r} busy={now && c.runs} />
+                        <span className={cn("flex-1", r || now ? "text-ink" : "text-muted")}>{c.title}</span>
+                        <span className="shrink-0 text-[.8125rem] font-semibold text-muted">{!c.runs ? "Not in preview" : r ? statusLabel(r) : ""}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+        <div className="hidden border-t border-line px-7 py-4 sm:block">
+          <p className="text-[.8125rem] font-semibold text-ink">{example ? "Requests in this recording" : "What we're really asking for"}</p>
+          <ul className="mt-1 h-[3.9rem] overflow-hidden text-[.8125rem] leading-[1.3rem] text-muted">
+            {lines.map((l) => <li key={l.n} className="truncate">{l.kind === "visit" ? "Opening" : "Looking up"} {l.what}{l.state === "failed" ? " (no answer)" : ""}</li>)}
+          </ul>
+          <p className="mt-2 text-[.8125rem] leading-snug text-muted">{feed.took && !example ? `Real checking time: ${(feed.took / 1000).toFixed(1)} seconds. ` : ""}Slowed down here so you can follow it.</p>
+        </div>
+      </section>
+    </div>
+  );
+}
