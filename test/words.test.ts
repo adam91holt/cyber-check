@@ -65,12 +65,23 @@ describe("what happens to a fake email", () => {
   });
   it("says how much a wide list lets in, and names every wide entry once", async () => {
     const half = await spf({ "good.nz": "v=spf1 ip4:0.0.0.0/2 include:x.nz ip4:64.0.0.0/2 -all", "x.nz": "v=spf1 ip4:192.0.2.0/24 -all" });
-    expect(half.summary).toContain("a huge share of the internet");
-    const two = await spf({ "good.nz": "v=spf1 ip4:16.0.0.0/5 ip4:32.0.0.0/5 -all" });
-    expect(two.summary).toContain("ip4:16.0.0.0/5 ip4:32.0.0.0/5");
-    expect((await spf({ "good.nz": "v=spf1 ip4:16.0.0.0/5 ip4:16.0.0.0/5 -all" })).status).toBe("pass");
+    expect(half.summary).toContain("millions of unrelated addresses");
+    const two = await spf({ "good.nz": "v=spf1 ip4:17.0.0.0/8 ip4:0.0.0.0/1 ip4:128.0.0.0/1 -all" });
+    expect(two.summary).toContain("anyone at all send email as you: ip4:0.0.0.0/1 ip4:128.0.0.0/1");
+    const many = (n: number) => spf({ "good.nz": `v=spf1 ${Array.from({ length: n }, (_, i) => `ip4:${i + 20}.0.0.0/8`).join(" ")} -all` });
+    expect((await many(3)).status).toBe("pass");
+    expect((await many(16)).status).toBe("fix");
+    expect((await spf({ "good.nz": "v=spf1 ip4:17.0.0.0/8 ip4:17.0.0.0/8 -all" })).status).toBe("pass");
+    for (const wide of ["ip6:2000::/4", "ip6:2400::/6", "ip6:2400::/12", "ip4:48.0.0.0/5"]) expect((await spf({ "good.nz": `v=spf1 ${wide} -all` })).summary, wide).toContain(`millions of unrelated addresses send email as you: ${wide}`);
     expect((await spf({ "good.nz": "v=spf1 ip4:0.0.0.0/0 -all" })).summary).toContain("anyone at all");
     expect((await spf({ "good.nz": "v=spf1 ip4:192.0.2.0/24 include:x.nz -all", "x.nz": "v=spf1 +all" })).summary).toContain("anyone at all");
+  });
+  it("treats a fixed exists: name as open to everyone, and admits what it can't read", async () => {
+    const at = async (record: string, extra: Record<string, string[]> = {}) => checkSpf(dns({ "good.nz TXT": [record], ...extra }), "good.nz");
+    expect(await at("v=spf1 exists:x.nz -all", { "x.nz A": ["192.0.2.1"] })).toMatchObject({ status: "fix", priority: "high", advice: "spf-open", facts: { anyone: true } });
+    expect((await at("v=spf1 exists:x.nz -all")).status).toBe("pass");
+    expect((await at("v=spf1 -exists:x.nz -all", { "x.nz A": ["192.0.2.1"] })).status).toBe("pass");
+    for (const part of ["exists:%{i}.x.nz", "include:%{d}.x.nz"]) expect((await at(`v=spf1 ${part} -all`)).summary, part).toContain("couldn't read that part");
   });
   it("sends people to the other list when a redirect leads somewhere too open", async () => {
     for (const x of ["v=spf1 ip4:0.0.0.0/0 -all", "v=spf1 include:y.nz -all", "v=spf1 +all"]) {
@@ -137,6 +148,8 @@ describe("smaller rules from the second review", () => {
     expect(news("Drupal")).toBe(article.title);
     article.title = "CVE-2026-1111, CVE-2026-2222, and CVE-2026-33333 affecting Elementor";
     expect(news("Elementor")).toBe("Security notice affecting Elementor");
+    article.title = "CVE-2026-1111 in Elementor (CVE-2026-2222, CVE-2026-3333)";
+    expect(news("Elementor")).toBe("Security notice in Elementor");
   });
   it("masks an email address in a generator tag", () => {
     const { found } = detectSoftware({ url: "https://good.nz/", headers: new Headers(), html: `<meta name="generator" content="Joomla! jane@example.org">` }, { mx: [], ns: [], txt: [], cname: [] });

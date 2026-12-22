@@ -7,7 +7,7 @@ export type MailEnd = "inbox" | "partly" | "junk" | "refused" | "unknown";
 /** Worked out from the full records, so the pictures never have to guess from shortened text. */
 export interface Facts {
   /** DMARC. */ fakes?: MailEnd; /** DMARC is only watching. */ watching?: boolean;
-  /** Which subdomains DMARC leaves open. */ gap?: "all" | "made-up"; /** SPF lets everyone, or a huge share of the internet, through. */ anyone?: boolean;
+  /** Which subdomains DMARC leaves open. */ gap?: "all" | "made-up"; /** SPF lets everyone, or millions of unrelated addresses, through. */ anyone?: boolean;
   /** MX. False when the domain says it takes no email. */ receives?: boolean;
 }
 

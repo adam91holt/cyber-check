@@ -120,7 +120,7 @@ export const ADVICE: Record<AdviceId, Advice> = {
     who: DNS_PERSON, guide: EMAIL_GUIDE, setups: SPF_SETUPS, recheck: EMAIL_RECHECK,
   },
   "spf-open": {
-    why: "That part matches everyone, or a huge share of the internet, so the rest of the list makes little difference.",
+    why: "That part matches everyone, or millions of addresses that aren't yours, so the rest of the list makes little difference.",
     example: "Someone adds a range that covers every internet address to get one stubborn printer sending email. It works, but now anyone's email passes the same check, including a scammer's.",
     seriousness: "Serious, because it can make fakes look genuine to other mail systems. Fix it this week.",
     steps: ["Find the entry shown above and work out what it was added for.", "Replace it with the exact text from that service's help pages, or the one address that needs it. If more than one entry is shown, check each of them.", "If it leads to someone else's list, tell them it lets far too many senders in, and remove it if you don't need them.", TEST_SENDERS],
@@ -212,8 +212,8 @@ export const ADVICE: Record<AdviceId, Advice> = {
     who: DNS_PERSON, setups: DMARC_ROLLOUT, recheck: EMAIL_RECHECK,
   },
   "dmarc-subdomains": {
-    why: "Someone could still send fake email from a made-up address like accounts@pay.yourdomain.",
-    example: "A customer gets an invoice from accounts@pay.yourdomain. That address never existed, but it looks official, and your policy says to let it through. Scammers do look for gaps like this, though plain copies of your main address are more common.",
+    why: "Someone could still send fake email from an address on a subdomain, like accounts@pay.yourdomain.",
+    example: "A customer gets an invoice from accounts@pay.yourdomain. You never sent it, but it looks official, and your policy says to let it through. Scammers do look for gaps like this, though plain copies of your main address are more common.",
     seriousness: "Moderate. Your main address is covered, so fix this in the next few weeks.",
     steps: ["Check whether you send real email from any subdomains, and that it passes.", "Then remove the sp=none or np=none setting, so subdomains follow your main policy."],
     who: DNS_PERSON, recheck: EMAIL_RECHECK,
