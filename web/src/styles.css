@@ -38,6 +38,8 @@
   p { text-wrap: pretty; }
   button, summary, label:has(input), [role="tab"] { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
+  /* Headings that only receive focus from code, to tell a screen reader where it is. */
+  [tabindex="-1"]:focus-visible { outline: none !important; box-shadow: none !important; }
   /* Dark line with a white edge, so it shows on every surface. Pale on the dark sections. */
   :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; box-shadow: 0 0 0 2px #fff; border-radius: .5rem; }
   .bg-night :focus-visible { outline-color: #9FDBFA; box-shadow: 0 0 0 2px var(--color-ink); }

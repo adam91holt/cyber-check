@@ -35,6 +35,25 @@ describe("api", () => {
     expect((await handle(post(good), { ...env, LIMIT_CLIENT: deny })).status).toBe(429);
     expect((await handle(post(good), { ...env, LIMIT_TARGET: deny })).status).toBe(429);
   });
+  it("skips the domain limit only for our own site in preview", async () => {
+    const shut = { ...env, LIMIT_TARGET: deny };
+    const status = async (address: string, MODE: string) => (await handle(post({ address, permission: true }), { ...shut, MODE }, world({}).fetcher)).status;
+    expect(await status("thecolab.ai", "preview")).toBe(200);
+    expect(await status("good.nz", "preview")).toBe(429);
+    expect(await status("thecolab.ai", "production")).toBe(429);
+  });
+  it("stops asking other servers when the visitor leaves", async () => {
+    const signals: AbortSignal[] = [];
+    const never = (_: string, init: RequestInit) => new Promise<Response>((_ok, no) => { signals.push(init.signal!); init.signal!.addEventListener("abort", () => no(new Error("stopped"))); });
+    let work: Promise<unknown> = Promise.resolve();
+    const res = await handle(post(good), env, never, (p) => { work = p; });
+    const reader = res.body!.getReader();
+    await reader.read(); // the first request has started
+    await reader.cancel();
+    await work;
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((x) => x.aborted)).toBe(true);
+  });
   it("stays shut if the limits aren't set up", async () => expect((await handle(post(good), { MODE: "production" })).status).toBe(503));
   it("treats one IPv6 network as one caller", () => {
     expect(callerKey("2606:4700:1:2::1")).toBe(callerKey("2606:4700:1:2:ffff::9"));

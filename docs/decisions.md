@@ -19,12 +19,18 @@
 | No CVE numbers or severity scores beside a site's software | It would read as "this site has this hole", which we haven't tested |
 | Release data and notices are collected on a timer | The checked address never affects a request to anyone else |
 | MTA-STS and TLS-RPT are "nice to have" | Extras for organisations that already have the basics |
+| The top three puts unsupported software ahead of other fixes with the same rating | It gets worse with time, and the rest doesn't |
+| The kea flies to the place with the top fix. The lamps come on only if every check passed | A site with problems shouldn't get a celebration |
+| Passed checks and software with nothing to do are folded away | The report is a list of things to do. Everything is one tap away |
+| The fake letter's ending is worked out on the server from the full records | The page only gets shortened evidence, which could tell a different story from the finding |
+| In preview, thecolab.ai has no per-domain limit | It's our own site, and the limit is there to protect other people's. The limit per visitor still applies |
 | Any private address among a site's DNS answers stops the visit | Safer than picking the public one |
 
 ## Known limits
 
 - **DNS can change between our check and the visit.** Workers can't pin a connection to an address we've already checked. In production the visit leaves from Cloudflare's network with `global_fetch_strictly_public` set, which is what keeps it away from private systems. In preview only The Colab's own site can be visited.
 - **The rate limits are approximate.** Cloudflare counts them per location.
-- Header checks look at the homepage only. Settings added by the page itself aren't seen.
+- Header checks look at the homepage only. Of the settings a page can add for itself, only a content policy in a meta tag is read.
+- SPF records with several lookups that find nothing can fail at some mail systems. We don't count those.
 - If release data is more than 14 days old, nothing is called current. A copy from the day of release is built in as a fallback.
 - Plugin versions can't be compared, because we have no trusted release data for them.

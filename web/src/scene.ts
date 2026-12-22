@@ -588,7 +588,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
       wings[1].rotation.z += (flap - wings[1].rotation.z) * 0.5;
       spin.forEach((g, i) => { g.position.y += Math.sin(clock * 1.6 + i * 0.7) * 0.0009; });
     }
-    for (const k of SIDES) { const d = goal[k] - view[k]; view[k] = reduced || Math.abs(d) < 0.5 ? goal[k] : view[k] + d * Math.min(1, dt * 5); }
+    for (const k of SIDES) { const d = goal[k] - view[k]; view[k] = reduced || Math.abs(d) < 0.5 ? goal[k] : view[k] + d * Math.min(1, dt * 8); }
     placeCamera();
     tokens.traverse((o) => { if (o.userData.face) o.quaternion.copy(camera.quaternion); });
     renderer.render(scene, camera);
