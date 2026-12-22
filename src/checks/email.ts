@@ -11,12 +11,13 @@ const LOOKUP_FAILED = "The lookup didn't work this time, so we can't say either 
 
 const isSpf = (r: string) => /^v=spf1( |$)/i.test(r);
 
-interface SpfState { lookups: number; broken: string | null; incomplete: boolean }
+interface SpfState { lookups: number; broken: string | null; incomplete: boolean; viaRedirect: boolean }
 
 const prefix = (text: string | undefined, max: number) => text === undefined || (/^\d{1,3}$/.test(text) && Number(text) <= max);
 
 /** One mistake makes mail systems reject the whole record, so every term is checked. */
-export function validSpfTerm(term: string): boolean {
+export function validSpfTerm(raw: string): boolean {
+  const term = raw.replace(/%(\{[a-z]\d*r?[.\-+,/_=]*\}|[%_-])/gi, "m"); // macros may contain "=" and "/"
   const m = /^[+\-~?]?([a-z][a-z0-9]*)(?::([^/\s]+(?:\/.*)?))?((?:\/.*)?)$/i.exec(term);
   const name = m?.[1]?.toLowerCase();
   if (!m || term.includes("=")) return /^[a-z][a-z0-9_.-]*=/i.test(term) && !/^(redirect|exp)=$/i.test(term);
@@ -52,7 +53,10 @@ async function walkSpf(c: Client, record: string, s: SpfState, path: string[]): 
     else if (include) await follow(c, include[1]!, term, s, path);
     else if (/^[+\-~?]?(a|mx|ptr)([:/].*)?$/i.test(term) || /^[+\-~?]?exists:/i.test(term)) s.lookups++;
   }
-  if (redirect && !s.broken && !s.incomplete) return follow(c, redirect, `redirect=${redirect}`, s, path);
+  if (redirect && !s.broken && !s.incomplete) {
+    s.viaRedirect = true;
+    return follow(c, redirect, `redirect=${redirect}`, s, path);
+  }
   return null;
 }
 
@@ -69,7 +73,9 @@ async function follow(c: Client, name: string, term: string, s: SpfState, path: 
   if (answer.kind === "error") { s.incomplete = true; return null; }
   const found = answer.kind === "ok" ? answer.records.filter(isSpf) : [];
   if (found.length !== 1) { s.broken = term; return null; }
-  return walkSpf(c, found[0]!, s, [...path, target]);
+  const result = await walkSpf(c, found[0]!, s, [...path, target]);
+  if (s.broken) s.broken = term; // name the entry in the visitor's own record, not one they can't change
+  return result;
 }
 
 export async function checkSpf(c: Client, domain: string): Promise<Finding> {
@@ -89,11 +95,12 @@ export async function checkSpf(c: Client, domain: string): Promise<Finding> {
     return { id: "spf", status: "fix", priority: "high", advice: "spf-syntax", summary: `Your list has a mistake in it, near: ${mistake}`, evidence };
   }
   const end = terms.findIndex((t) => /^[+\-~?]?all$/i.test(t));
-  const ignored = end < 0 ? undefined : terms.slice(end + 1).find((t) => !t.includes("="));
+  const ending = end < 0 ? undefined : terms[end]!.length > 3 ? terms[end]![0] : "+";
+  const ignored = end < 0 || ending === "+" ? undefined : terms.slice(end + 1).find((t) => /[:/]|^[+\-~?]?(a|mx|ptr)$/i.test(t) && !/^[a-z][a-z0-9_.-]*=/i.test(t));
   if (ignored) {
     return { id: "spf", status: "fix", priority: "high", advice: "spf-after-all", summary: `Part of your list is ignored because it comes after "all": ${ignored}`, evidence };
   }
-  const s: SpfState = { lookups: 0, broken: null, incomplete: false };
+  const s: SpfState = { lookups: 0, broken: null, incomplete: false, viaRedirect: false };
   const all = await walkSpf(c, evidence, s, [domain]);
   if (s.broken) {
     return { id: "spf", status: "fix", priority: "medium", advice: "spf-broken", summary: `Part of your list doesn't work: ${s.broken}`, evidence };
@@ -104,6 +111,9 @@ export async function checkSpf(c: Client, domain: string): Promise<Finding> {
   if (s.incomplete) return unsure("spf", "You have a list, but we couldn't read all of it this time.", evidence);
   if (all === "-" || all === "~") {
     return { id: "spf", status: "pass", summary: "You have a list of who can send email as you, and it asks others to be suspicious of anyone else.", evidence };
+  }
+  if (s.viaRedirect) {
+    return { id: "spf", status: "fix", priority: all === "+" ? "high" : "medium", advice: "spf-redirect", evidence, summary: "Your list is kept somewhere else, and that list doesn't ask anyone to be suspicious of other senders." };
   }
   return {
     id: "spf", status: "fix", priority: all === "+" ? "high" : "medium", advice: "spf-ending", evidence,
@@ -124,7 +134,7 @@ export async function checkDmarc(c: Client, domain: string): Promise<Finding> {
     return { id: "dmarc", status: "fix", priority: "high", advice: "dmarc-merge", summary: `There are ${records.length} DMARC records. Only one is allowed.`, evidence: records.join("\n") };
   }
   const evidence = records[0]!;
-  if (!/^v\s*=\s*DMARC1\s*(;|$)/.test(evidence)) {
+  if (!/^[vV]\s*=\s*DMARC1\s*(;|$)/.test(evidence)) {
     return { id: "dmarc", status: "fix", priority: "high", advice: "dmarc-policy", summary: "Your DMARC record has to start with v=DMARC1, in capitals. Mail systems may ignore it as it is.", evidence };
   }
   const tags = new Map<string, string>();

@@ -39,8 +39,8 @@ export const ADVICE: Record<AdviceId, Advice> = {
     who: DNS_PERSON,
   },
   "spf-broken": {
-    why: "Part of the record points to something that isn't there, so mail systems can treat the whole record as broken.",
-    steps: ["Find the entry shown above.", "Correct the spelling, or remove it if you no longer use that service."],
+    why: "That part leads to a list that is missing or has a mistake in it, so mail systems can treat your whole record as broken.",
+    steps: ["Find the entry shown above.", "If you no longer use that service, remove it.", "If you do, compare it with the service's help pages. If it matches, tell the service its SPF record is broken."],
     who: DNS_PERSON,
   },
   "spf-syntax": {
@@ -50,7 +50,12 @@ export const ADVICE: Record<AdviceId, Advice> = {
   },
   "spf-after-all": {
     why: "Mail systems stop reading at \"all\", so senders listed after it may have their email treated as fake.",
-    steps: ["Move the part that says \"all\" to the very end.", "Make sure there's only one.", "Send a test email from each service you use."],
+    steps: ["Move every sender in front of the first \"all\".", "Keep that first \"all\" as the last part and delete any others.", "Send a test email from each service you use."],
+    who: DNS_PERSON,
+  },
+  "spf-redirect": {
+    why: "Your record hands over to another one, so that's where the ending has to be fixed. Adding \"all\" to yours would switch the other list off and could stop your real email.",
+    steps: ["Don't add anything to your own record yet.", "Ask whoever runs the address after redirect= to make their record end with: ~all"],
     who: DNS_PERSON,
   },
   "dmarc-subdomains": {

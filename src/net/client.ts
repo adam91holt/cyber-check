@@ -117,8 +117,10 @@ export class Client {
       Status?: unknown; Comment?: unknown; TC?: unknown; AD?: unknown; Answer?: { type?: unknown; data?: unknown }[];
     };
     if (body.Status === 2) {
-      // Extended DNS errors 5 to 12 mean the DNSSEC signatures themselves are wrong or missing.
-      return { kind: "error", badSignature: /EDE\((?:[5-9]|1[0-2])\)/.test(JSON.stringify(body.Comment ?? "")) };
+      // Extended DNS errors 6 to 12 are about the DNSSEC signatures. 22 and 23 mean the name
+      // servers didn't answer properly, which could be the real cause.
+      const reasons = [...JSON.stringify(body.Comment ?? "").matchAll(/EDE\((\d+)\)/g)].map((m) => Number(m[1]));
+      return { kind: "error", badSignature: reasons.some((r) => r >= 6 && r <= 12) && !reasons.some((r) => r === 22 || r === 23) };
     }
     if ((body.Status !== 0 && body.Status !== 3) || body.TC === true) return FAILED;
     const validated = body.AD === true;

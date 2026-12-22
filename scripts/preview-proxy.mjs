@@ -6,6 +6,7 @@
 // behind anything else a caller could make it up and get round the rate limit.
 import http from "node:http";
 import { isIP } from "node:net";
+import { pipeline } from "node:stream";
 import { pathToFileURL } from "node:url";
 
 const MAX_BODY = 1024;
@@ -70,7 +71,7 @@ export function createProxy(app) {
         return refuse(res, 502, "The preview isn't working right now.");
       }
       res.writeHead(reply.statusCode ?? 502, out);
-      reply.pipe(res);
+      pipeline(reply, res, () => {}); // closes both sides if either fails
     });
     up.on("timeout", () => up.destroy());
     up.on("error", () => refuse(res, 502, "The preview isn't running right now."));

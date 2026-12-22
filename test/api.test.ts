@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { LIMITS } from "../src/config.ts";
 import { callerKey, handle, type Env } from "../src/index.ts";
 import { world } from "./helpers.ts";
 
@@ -41,6 +42,19 @@ describe("api", () => {
     const res = await handle(post(good), env, world({ "good.nz SOA": "nxdomain" }).fetcher);
     expect(res.status).toBe(400);
     expect(await res.text()).toContain("couldn't find that domain");
+  });
+  it("frees up places held by checks that never finished", async () => {
+    vi.useFakeTimers();
+    try {
+      const stuck = () => new Promise<Response>(() => {});
+      for (let i = 0; i < LIMITS.checksAtOnce; i++) void handle(post(good), env, stuck);
+      await vi.advanceTimersByTimeAsync(10);
+      expect((await handle(post(good), env, world({}).fetcher)).status).toBe(429);
+      vi.setSystemTime(Date.now() + LIMITS.totalMs + 6000);
+      expect((await handle(post(good), env, world({}).fetcher)).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("only accepts POST", async () => expect((await handle(new Request("https://check.nz/api/check"), env)).status).toBe(405));
   it("is a preview when the mode is missing", async () => {

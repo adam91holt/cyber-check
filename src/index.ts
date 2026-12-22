@@ -50,7 +50,7 @@ export function callerKey(address: string | null): string {
 }
 
 /** Checks in progress on this machine. A backstop for when many callers arrive at once. */
-let running = 0;
+let running: number[] = [];
 
 const busy = () => json({ error: "That's a lot of checks in a short time. Wait a minute, then try again." }, 429, { "retry-after": "60" });
 
@@ -88,15 +88,19 @@ export async function handle(request: Request, env: Env, fetcher?: FetchLike): P
   }
   if (!(await env.LIMIT_TARGET.limit({ key: target.domain })).success) return busy();
 
-  if (running >= LIMITS.checksAtOnce) return busy();
-  running++;
+  // Kept as start times, because a check may never reach "finally" if the visitor leaves.
+  const started = Date.now();
+  running = running.filter((t) => started - t < LIMITS.totalMs + 5000);
+  if (running.length >= LIMITS.checksAtOnce) return busy();
+  running.push(started);
   try {
     const report = await runChecks(new Client(mode, fetcher), target.host, target.domain, mode, target.shared);
     return report ? json(report) : json({ error: "We couldn't find that domain. Check the spelling." }, 400);
   } catch {
     return json({ error: "Something went wrong at our end. Try again in a few minutes." }, 500);
   } finally {
-    running--;
+    const i = running.indexOf(started);
+    if (i >= 0) running.splice(i, 1);
   }
 }
 

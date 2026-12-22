@@ -30,6 +30,10 @@ describe("SPF", () => {
     ["typo", { "good.nz TXT": [txt("v=spf1 inlcude:a.nz -all")] }, "fix", "spf-syntax"],
     ["bad address", { "good.nz TXT": [txt("v=spf1 ip4:300.1.1.1 -all")] }, "fix", "spf-syntax"],
     ["senders after all", { "good.nz TXT": [txt("v=spf1 mx ~all include:b.nz ~all")] }, "fix", "spf-after-all"],
+    ["two endings, nothing lost", { "good.nz TXT": [txt("v=spf1 mx ~all -all")] }, "pass"],
+    ["open ending first", { "good.nz TXT": [txt("v=spf1 +all -all")] }, "fix", "spf-ending"],
+    ["weak ending through a redirect", { "good.nz TXT": [txt("v=spf1 redirect=a.nz")], "a.nz TXT": [txt("v=spf1 ?all")] }, "fix", "spf-redirect"],
+    ["macro with an equals sign", { "good.nz TXT": [txt("v=spf1 exists:%{l1r=}._spf.x.nz -all")] }, "pass"],
     ["mistake inside an include", { "good.nz TXT": [txt("v=spf1 include:a.nz -all")], "a.nz TXT": [txt("v=spf1 ip4:nope -all")] }, "fix", "spf-broken"],
     ["every kind of valid term", { "good.nz TXT": [txt("v=spf1 a mx/24 a:x.nz/24//64 ip4:1.2.3.0/24 ip4:1.2.3.4 ip6:2606:4700::/32 ip6:::1 exists:%{i}.x.nz ptr exp=e.nz foo=bar -all")] }, "pass"],
     ["lookup failed", { "good.nz TXT": "timeout" }, "unconfirmed"],
@@ -54,6 +58,7 @@ describe("DMARC", () => {
     ["partial", rec("v=DMARC1; p=reject; pct=20"), "fix", "dmarc-partial"],
     ["testing", rec("v=DMARC1; p=reject; t=y"), "fix", "dmarc-partial"],
     ["subdomains open", rec("v=DMARC1; p=reject; sp=none"), "fix", "dmarc-subdomains"],
+    ["capital V", rec("V=DMARC1; p=reject"), "pass"],
     ["wrong case", rec("v=dmarc1; p=reject"), "fix", "dmarc-policy"],
     ["lookup failed", { "_dmarc.good.nz TXT": "servfail" }, "unconfirmed"],
   ];
@@ -112,6 +117,21 @@ describe("DNSSEC", () => {
     const f = await checkDnssec(world(dns as any, {}, { ad }).client(), D);
     expect([f.status, f.advice]).toEqual([status, advice]);
   });
+});
+
+it("names the visitor's own entry when a provider's list is broken", async () => {
+  const f = await checkSpf(world({ "good.nz TXT": [txt("v=spf1 include:a.nz -all")], "a.nz TXT": [txt("v=spf1 include:b.nz -all")], "b.nz TXT": [txt("v=spf1 ip4:nope -all")] }).client(), D);
+  expect(f.summary).toContain("include:a.nz");
+});
+
+it("doesn't blame DNSSEC when the name servers didn't answer", async () => {
+  const c = new Client("production", async (url) => {
+    const q = new URL(url).searchParams;
+    if (q.get("type") === "DS") return Response.json({ Status: 0, Answer: [{ type: 43, data: "1 13 2 ab" }] });
+    if (q.has("cd")) return Response.json({ Status: 0, Answer: [{ type: 6, data: "x" }] });
+    return Response.json({ Status: 2, Comment: ["EDE(9): DNSKEY Missing", "EDE(23): Network Error"] });
+  });
+  expect((await checkDnssec(c, D)).status).toBe("unconfirmed");
 });
 
 it("doesn't call DNSSEC broken after a single failure", async () => {
