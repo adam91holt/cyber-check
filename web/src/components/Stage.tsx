@@ -66,7 +66,7 @@ export function Stage({ scene, reduced, inset, hidden, scrolls, still, ready, se
 
   return (
     <>
-      {still && <div aria-hidden className="screen pointer-events-none absolute inset-x-0 top-0 h-svh overflow-hidden"><img src="/assets/miniature.webp" width="1300" height="900" alt="" className={cn("absolute left-1/2 top-[4.1rem] h-[14.2rem] w-auto max-w-none -translate-x-1/2 transition-opacity duration-500 lg:left-[41.5vw] lg:top-[14svh] lg:h-auto lg:w-[60vw] lg:translate-x-0", ready && "opacity-0")} /></div>}
+      {still && <div aria-hidden className="screen pointer-events-none absolute inset-x-0 top-0 h-svh overflow-hidden"><img src="/assets/miniature.webp" width="1560" height="1080" alt="" className={cn("absolute left-1/2 top-[3.6rem] h-[17rem] stubby:h-[12rem] w-auto max-w-none -translate-x-1/2 transition-opacity duration-500 lg:left-[35.5vw] lg:top-[calc(14svh-4.15vw)] lg:h-auto lg:w-[72vw] lg:translate-x-0", ready && "opacity-0")} /></div>}
     <div ref={holder} aria-hidden className={cn("screen pointer-events-none inset-x-0 top-0 h-svh transition-opacity duration-700 lg:fixed", scrolls ? "absolute" : "fixed", (!ready || hidden) && "opacity-0")}>
       <canvas ref={canvas} className="block h-full w-full" />
     </div>

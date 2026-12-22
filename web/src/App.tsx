@@ -25,7 +25,7 @@ const INSETS: Record<"home" | "story" | "scan" | "results", (w: number, h: numbe
   home: (w, h) => (wide(w) ? { left: w * 0.43, right: -w * 0.03, top: 30 } : { top: 80, bottom: h - (h <= 700 ? 226 : 292) }),
   story: (w, h) => (wide(w) ? { left: w * 0.42 } : { top: 20, bottom: h * 0.5 }),
   scan: (w, h) => (wide(w) ? { right: 410, top: 150, bottom: 84 } : { top: 122, bottom: h * 0.52 }),
-  results: (w, h) => (wide(w) ? { left: w * 0.5, top: 70 } : { top: 66, bottom: h - (h <= 700 ? 226 : 292) }),
+  results: (w, h) => (wide(w) ? { left: w * 0.5, right: 48, top: 70 } : { top: 66, bottom: h - (h <= 700 ? 226 : 292) }),
 };
 const nextTask = () => new Promise((r) => setTimeout(r));
 

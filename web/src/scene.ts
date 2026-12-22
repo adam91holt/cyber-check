@@ -500,7 +500,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
     return o;
   }, {} as Record<Mark, CanvasTexture>);
   const tokenEdge: Record<Mark, Material> = { pass: M.green, fix: M.blue, unconfirmed: M.mid };
-  const tokenHome: Record<Station, [number, number, number]> = { home: [0, 5, 0], email: [-3.75, 2.75, 1.75], website: [0, 4.35, 0.6], domain: [3.85, 4.0, 1.6], software: [2.5, 1.1, 1.6], news: [3.75, 2.6, -1.05] };
+  const tokenHome: Record<Station, [number, number, number]> = { home: [0, 5, 0], email: [-3.75, 2.75, 1.75], website: [0, 4.35, 0.6], domain: [3.85, 4.0, 1.6], software: [2.95, 3.1, 0.6], news: [3.75, 2.6, -1.05] };
   /** Where a place's single marker sits in the final view. */
   const label = (s: Station): [number, number, number] => s === "website" ? [1.05, 3.95 + hall.position.y, 0.6] : s === "software" ? [0.1, 0.55, 2.3] : s === "domain" ? [3.85, 3.3, 1.6] : tokenHome[s];
   const tokens = new Group();
@@ -533,7 +533,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
     website: { x: 0.2, y: 2.3, z: 0.4, yaw: 0.34, pitch: 0.22, span: 9.8 },
     domain: { x: 3.3, y: 2.05, z: 1.4, yaw: 0.78, pitch: 0.2, span: 7 },
     software: { x: 0, y: 3.0, z: -0.3, yaw: 0.36, pitch: 0.24, span: 11.4 },
-    news: { x: 3.9, y: 1.5, z: -1.75, yaw: 1.24, pitch: 0.2, span: 5.6 },
+    news: { x: 3.7, y: 1.95, z: -1.0, yaw: 1.24, pitch: 0.2, span: 7.4 },
   };
   const SIDES = ["left", "right", "top", "bottom"] as const;
   let view = { w: 1, h: 1, left: 0, right: 0, top: 0, bottom: 0 }, goal = { ...view };
@@ -778,7 +778,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
         await tween(0.55, (v) => { g.visible = true; g.position.set(side * (1 - v) * 5.4, y, 0); g.scale.setScalar(0.7 + 0.3 * v); }, out, i * 0.14);
       }));
       // Old ones slip out of line and stay that way.
-      await Promise.all(slabs.map((g, i) => show[i]!.old && tween(0.55, (v) => { g.position.x = v * 0.42; g.position.z = v * 0.26; g.rotation.y = v * -0.07; g.rotation.z = v * -0.035; }, back)));
+      await Promise.all(slabs.map((g, i) => show[i]!.old && tween(0.55, (v) => { g.position.x = v * 0.7; g.position.z = v * 0.34; g.rotation.y = v * -0.11; g.rotation.z = v * -0.045; }, back)));
     },
     /** Sets the hall down on a thin stack of the layers, so what was found stays in view. */
     async lower() {
