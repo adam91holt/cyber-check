@@ -502,7 +502,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   const tokenEdge: Record<Mark, Material> = { pass: M.green, fix: M.blue, unconfirmed: M.mid };
   const tokenHome: Record<Station, [number, number, number]> = { home: [0, 5, 0], email: [-3.75, 2.75, 1.75], website: [0, 4.35, 0.6], domain: [3.85, 4.0, 1.6], software: [2.5, 1.1, 1.6], news: [3.75, 2.6, -1.05] };
   /** Where a place's single marker sits in the final view. */
-  const label = (s: Station): [number, number, number] => s === "website" ? [1.05, 3.95 + hall.position.y, 0.6] : s === "software" ? [2.35, 0.75, 1.3] : s === "domain" ? [3.85, 3.3, 1.6] : tokenHome[s];
+  const label = (s: Station): [number, number, number] => s === "website" ? [1.05, 3.95 + hall.position.y, 0.6] : s === "software" ? [0.1, 0.55, 2.3] : s === "domain" ? [3.85, 3.3, 1.6] : tokenHome[s];
   const tokens = new Group();
   world.add(tokens);
   const placed: Partial<Record<Station, Group[]>> = {};
@@ -530,10 +530,10 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   const SHOTS: Record<Station, Cam> = {
     home: { x: 0, y: 1.25, z: 0.1, yaw: 0.42, pitch: 0.42, span: 13.4 },
     email: { x: -3.35, y: 1.55, z: 1.9, yaw: -0.62, pitch: 0.24, span: 6.8 },
-    website: { x: 0.05, y: 2.35, z: 0.4, yaw: 0.34, pitch: 0.22, span: 8.6 },
+    website: { x: 0.2, y: 2.3, z: 0.4, yaw: 0.34, pitch: 0.22, span: 9.8 },
     domain: { x: 3.3, y: 2.05, z: 1.4, yaw: 0.78, pitch: 0.2, span: 7 },
     software: { x: 0, y: 3.0, z: -0.3, yaw: 0.36, pitch: 0.24, span: 11.4 },
-    news: { x: 3.55, y: 1.5, z: -1.05, yaw: 1.24, pitch: 0.2, span: 5.6 },
+    news: { x: 3.9, y: 1.5, z: -1.75, yaw: 1.24, pitch: 0.2, span: 5.6 },
   };
   const SIDES = ["left", "right", "top", "bottom"] as const;
   let view = { w: 1, h: 1, left: 0, right: 0, top: 0, bottom: 0 }, goal = { ...view };

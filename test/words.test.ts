@@ -42,6 +42,7 @@ describe("the headline", () => {
 describe("evidence and copied text", () => {
   it("hides email addresses, hidden characters and very long values", () => {
     expect(tidy("mailto:jane.doe@example.org", 500)).not.toContain("jane.doe");
+    expect(tidy("cdn.example/npm/bootstrap@4.6.2/x.js", 500)).toContain("bootstrap@4.6.2");
     expect(tidy("a\u202Eb\u200Bc", 500)).toBe("abc");
     expect(tidy("x".repeat(900), 300).length).toBeLessThanOrEqual(303);
   });

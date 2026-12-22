@@ -47,7 +47,7 @@ function TopFix({ r, i, onOpen }: { r: Result; i: number; onOpen: () => void }) 
         <span aria-hidden className={cn("font-serif leading-[.85]", first ? "text-6xl text-white lg:text-[8.5rem]" : "text-5xl text-blue sm:text-6xl")}>{i + 1}</span>
         <span className="flex min-w-0 flex-1 flex-col items-start">
           <span className={cn("rounded-full px-3 py-1 text-[.8125rem] font-semibold", first ? "bg-white text-blue-dark lg:mt-auto" : "bg-pale text-blue-dark")}>{PRIORITY[r.priority!]}</span>
-          <span className={cn("mt-3 font-serif leading-[1.15]", first ? "text-[1.7rem] text-white lg:text-[2.6rem]" : "text-[1.35rem] text-heading sm:text-[1.65rem]")}>{r.summary.split(/(?<=\.)\s/)[0]}</span>
+          <span className={cn("mt-3 font-serif", first ? "text-[1.6rem]/[1.15] text-white lg:text-[2.5rem]/[1.12]" : "text-[1.35rem]/[1.2] text-heading sm:text-[1.65rem]/[1.18]")}>{r.summary.split(/(?<=\.)\s/)[0]}</span>
           <span className={cn("mt-3 text-[.98rem]", first ? "text-white/90 lg:text-lg" : "hidden text-body sm:block")}>{r.advice?.seriousness}</span>
           <span className={cn("mt-4 inline-flex items-center gap-2 font-semibold", first ? "text-white" : "text-blue")}>Show me how<ArrowRight aria-hidden className="size-5 transition-transform group-hover:translate-x-1" /></span>
         </span>
@@ -59,6 +59,8 @@ function TopFix({ r, i, onOpen }: { r: Result; i: number; onOpen: () => void }) 
 const PLACES: { s: Station; to: string; name: string }[] = [
   { s: "email", to: "email", name: "Email" }, { s: "website", to: "website", name: "Website" }, { s: "domain", to: "domain", name: "Domain" }, { s: "software", to: "software", name: "Software" }, { s: "news", to: "news", name: "Alerts" },
 ];
+/** Which side of its marker a label sits on, so they never cover each other. */
+const SIDE: Record<string, string> = { domain: "translate(32px, -30%)", software: "translate(-50%, 28px)", news: "translate(-30%, calc(-100% - 34px))" };
 /** Links that stay with the matching places in the miniature. Desktop only, as a phone has the menu right there. */
 function Places({ scene, report }: { scene: RefObject<Diorama | null>; report: Report }) {
   const box = useRef<HTMLUListElement>(null);
@@ -72,7 +74,7 @@ function Places({ scene, report }: { scene: RefObject<Diorama | null>; report: R
       if (!base.width) return; // not shown at this size
       for (const li of el.children as HTMLCollectionOf<HTMLElement>) {
         const p = d.where(li.dataset.s as Station);
-        li.style.transform = `translate(${(p.x - base.left).toFixed(1)}px, ${(p.y - base.top - 30).toFixed(1)}px) translate(-50%, -100%)`;
+        li.style.transform = `translate(${(p.x - base.left).toFixed(1)}px, ${(p.y - base.top).toFixed(1)}px) ${SIDE[li.dataset.s!] ?? "translate(-50%, calc(-100% - 30px))"}`;
       }
     };
     raf = requestAnimationFrame(place);
@@ -177,12 +179,12 @@ export function Results({ report, example, took, reduced, scene, preview, onAgai
     <div className="screen relative z-10">
       <section ref={hero} className="shell relative grid min-h-[min(46rem,calc(100svh-5.25rem))] content-start pb-8 lg:grid-cols-[1.05fr_1fr] lg:content-center lg:pt-4">
         <div className={scene ? "pt-[13.4rem] stubby:pt-[9.2rem] lg:pt-0" : "pt-6"}>
-          {example && <p className="mb-4 inline-block rounded-full bg-ink px-4 py-1.5 text-[.95rem] font-semibold text-white">Example: a made-up organisation, not a live result</p>}
+          {example && <p className="mb-3 inline-block rounded-full bg-ink px-3.5 py-1.5 text-[.875rem] font-semibold text-white sm:mb-4 sm:px-4 sm:text-[.95rem]">Example: made up, not a live result</p>}
           <p className="text-lg font-semibold text-blue [overflow-wrap:anywhere]">{report.host}</p>
           <h1 ref={title} tabIndex={-1} className="mt-2 text-[clamp(2.4rem,9.6vw,5rem)] outline-none lg:text-[clamp(3.4rem,5.2vw,5rem)]">{v.title}</h1>
           <p className="mt-3 max-w-lg text-lg sm:mt-4 sm:text-xl">{v.line}</p>
           <div className="mt-6 max-w-xl sm:mt-8"><Tally report={report} /></div>
-          <div className="mt-6 flex flex-wrap gap-2.5 sm:mt-8">
+          <div className="mt-6 grid grid-cols-2 gap-2.5 max-sm:[&>button]:px-3 max-sm:[&>button:first-child]:col-span-2 sm:mt-8 sm:flex sm:flex-wrap">
             <Button onClick={copy}>{copied === "yes" ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}{copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy. Try printing" : "Copy for your web person"}</Button>
             <Button kind="quiet" onClick={() => print()}><Printer aria-hidden className="size-4" />Print or save</Button>
             <Button kind="quiet" onClick={onAgain}><RefreshCw aria-hidden className="size-4" />{example ? "Check your own" : "Check again"}</Button>

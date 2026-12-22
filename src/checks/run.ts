@@ -37,7 +37,7 @@ export function tidy(text: string, max: number): string {
   const clean = text
     .slice(0, max * 4)
     .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, "")
-    .replace(/[^\s@:,;<>"'=/]{1,64}@(?=[a-z0-9])/gi, "***@")
+    .replace(/[^\s@:,;<>"'=/]{1,64}@(?=(?:[a-z0-9-]+\.)+[a-z]{2,})/gi, "***@")
     .replace(/\S{161,}/g, (long) => `${long.slice(0, 160)}...`);
   return clean.length > max ? `${clean.slice(0, max)}...` : clean;
 }
