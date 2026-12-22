@@ -355,7 +355,7 @@ export const ADVICE: Record<AdviceId, Advice> = {
     who: WEB_PERSON, guide: HTTPS_GUIDE, recheck: `${WEB_RECHECK} Fill in the form yourself and check that the message arrives.`,
   },
   "software-unsupported": {
-    why: "The version your site shows no longer gets security updates from its makers. Some hosts keep patching old versions themselves, so ask before assuming the worst.",
+    why: "The makers' support for the version your site shows has ended, according to endoflife.date, which tracks support dates. Your web host may still be adding fixes, so ask before assuming the worst.",
     example: "A flaw is found in an old version of the software behind a club's website. The makers don't fix that version any more, so people using automatic tools keep trying it on every site they can find. Those tools don't care how small you are. But an old version number alone doesn't mean your site can be broken into.",
     seriousness: "Moderate to serious. Ask your host or developer about it this week, and plan the upgrade rather than rushing it.",
     steps: ["Ask your web host or developer which version you're really on, and whether anyone still patches it.", "Back up the site and check you can restore it.", "Test the newer version on a copy of the site if you can.", "Upgrade, then check that forms, checkout and sign-in still work."],
@@ -364,7 +364,7 @@ export const ADVICE: Record<AdviceId, Advice> = {
   "software-update": {
     why: "A newer version is out than the one your site shows. Updates often fix security problems as well as adding features.",
     example: "A plugin's makers fix a flaw and publish the details. Within days, automatic tools start looking for sites that haven't updated. Small sites are usually found by chance, not chosen. Being behind on updates is what makes the difference.",
-    seriousness: "Moderate. Aim for the next week or two, or sooner if the makers call it a security update.",
+    seriousness: "Moderate. For a website system or its plugins, aim for the next week or two. Code libraries can usually wait for your next round of changes. Go sooner if the makers call it a security update.",
     steps: ["Back up the site.", "Update the software shown above, or ask your web person to do it.", "Turn on automatic updates if you have regular backups.", "Decide who checks for updates each month, so it doesn't get forgotten."],
     who: WEB_PERSON, setups: UPDATE_SETUPS, recheck: "Run this check again after the update. If the old version still shows, clear any website cache first. Then check that forms, checkout and sign-in still work.",
   },

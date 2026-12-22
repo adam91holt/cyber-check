@@ -1,4 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import type { Article, News } from "../../../src/feeds/types.ts";
 import { nzDate, plural } from "../lib/copy.ts";
 import { Badge, Card } from "./ui.tsx";
@@ -19,24 +20,37 @@ function Notice({ a, tag, act }: { a: Article; tag?: string; act?: boolean }) {
   );
 }
 
+/** Three at a time, so a long list doesn't bury the page. */
+function Short({ children }: { children: ReactNode[] }) {
+  const [all, setAll] = useState(false);
+  const more = children.length - 3;
+  return (
+    <>
+      <ul className="mt-2">{all ? children : children.slice(0, 3)}</ul>
+      {more > 0 && <button aria-expanded={all} onClick={() => setAll(!all)} className="-ml-3 mt-1 min-h-11 rounded-lg px-3 font-semibold text-blue hover:text-blue-dark">{all ? "Show fewer" : `Show ${more} more`}</button>}
+    </>
+  );
+}
+
 export function NewsSection({ news, now, checked }: { news: News; now: string; checked: boolean }) {
-  const fetched = news.sources.map((s) => s.fetchedAt).filter((x) => x !== null).sort();
+  const versions = news.sources.find((s) => s.id === "endoflife")?.fetchedAt;
+  const fetched = news.sources.filter((s) => s.id !== "endoflife").map((s) => s.fetchedAt).filter((x) => x !== null).sort();
   const old = news.sources.filter((s) => !s.ok || !s.fetchedAt || Date.parse(now) - Date.parse(s.fetchedAt) > 2 * 864e5);
   return (
     <>
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card className="p-6 sm:p-8">
           <h3 className="text-2xl">About software we found</h3>
-          {news.related.length ? <ul className="mt-2">{news.related.map((a) => <Notice key={a.url + a.title} a={a} act={a.newerThanYours} tag={a.newerThanYours ? `Has fixes newer than the ${a.productName} you show` : a.productName} />)}</ul>
+          {news.related.length ? <Short>{news.related.map((a) => <Notice key={a.url + a.title} a={a} act={a.newerThanYours} tag={a.newerThanYours ? `Has fixes newer than the ${a.productName} you show` : a.productName} />)}</Short>
             : <p className="mt-3">{checked ? "No recent notices from our sources match what we found. That doesn't mean there are none, as we only follow a few trusted sources." : "We didn't look at this site's software, so there's nothing to match."}</p>}
         </Card>
         <Card className="p-6 sm:p-8">
           <h3 className="text-2xl">Alerts for New Zealand</h3>
-          {news.general.length ? <ul className="mt-2">{news.general.map((a) => <Notice key={a.url} a={a} />)}</ul> : <p className="mt-3">We don't have any recent alerts to show. Look at the NCSC website for the latest.</p>}
+          {news.general.length ? <Short>{news.general.map((a) => <Notice key={a.url} a={a} />)}</Short> : <p className="mt-3">We don't have any recent alerts to show. Look at the NCSC website for the latest.</p>}
         </Card>
       </div>
       <p className="mt-5 max-w-3xl text-[.95rem] text-muted">
-        {fetched.length ? `Alerts and version numbers last updated ${nzDate(fetched.at(-1)!)}. ` : "We haven't been able to collect alerts yet. "}
+        {fetched.length ? `Notices last updated ${nzDate(fetched.at(-1)!)}. ${versions ? `Version numbers last updated ${nzDate(versions)}. ` : ""}` : "We haven't been able to collect alerts yet. "}
         {old.length > 0 && `${old.length === 1 ? `${old[0]!.name} is` : `${plural(old.length, "source")} are`} out of date at the moment, so something newer may be missing. `}
         A notice being here doesn't mean your site is affected.
       </p>

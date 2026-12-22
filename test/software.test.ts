@@ -308,15 +308,22 @@ describe("assess", () => {
     expect(judge("openssl", "1.0.2k-fips", { evidence: ["Server header: Apache/2.4.6 (CentOS) OpenSSL/1.0.2k-fips"] }).state).toBe("unknown");
     expect(judge("nginx", "1.18.0")).toMatchObject({ state: "unsupported", note: expect.stringContaining("add security fixes themselves") });
   });
-  it("tells a distribution's PHP from a separately installed one", () => {
+  it("doesn't judge PHP when the server says it's a Linux distribution, which may add fixes itself", () => {
     const php = (server: string, v: string) => assess(get("php", null, { server, "x-powered-by": `PHP/${v}` })!, feeds(), NOW).state;
     expect(php("Apache/2.4.6 (CentOS)", "8.1.2")).toBe("unknown");
-    expect(php("Apache/2.4.54 (Debian)", "8.1.2")).toBe("unsupported");
+    expect(php("Apache/2.4.54 (Debian)", "8.1.2")).toBe("unknown");
+    expect(php("nginx", "8.1.2")).toBe("unsupported");
+  });
+  it("never judges a version that only comes from ?ver=", () => {
+    for (const v of ["1.12.4", "3.7.1"]) {
+      const d = judge("jquery", v, { kind: "library", confidence: "likely", evidence: [`File: /js/jquery.min.js?ver=${v}`] });
+      expect(d, v).toMatchObject({ state: "unknown", supportEnds: null, note: expect.stringContaining("can mean something else") });
+    }
   });
   it("leaves WordPress's own jQuery to WordPress", () => {
     const bundled = (v: string) => judge("jquery", v, { kind: "library", evidence: [`File: /wp-includes/js/jquery/jquery.min.js?ver=${v}`] });
-    expect(bundled("3.7.1").state).toBe("managed");
-    expect(bundled("1.12.4-wp")).toMatchObject({ state: "unsupported", note: expect.stringContaining("comes with WordPress"), evidence: [expect.stringContaining("/wp-includes/")] });
+    expect(bundled("3.7.1").state).toBe("bundled");
+    expect(bundled("1.12.4-wp")).toMatchObject({ state: "bundled", note: expect.stringContaining("comes with WordPress"), evidence: [expect.stringContaining("/wp-includes/")] });
   });
   it("managed products have nothing to judge", () => expect(judge("squarespace", null, { managed: true }).state).toBe("managed"));
 });
@@ -327,7 +334,7 @@ describe("softwareFinding", () => {
   const squarespace = item("managed", { name: "Squarespace", kind: "builder" });
   it("fixes come first", () => {
     expect(softwareFinding([item("update"), item("unsupported"), item("current")], true)).toMatchObject({ id: "software", status: "fix", priority: "medium", advice: "software-unsupported" });
-    expect(softwareFinding([item("update"), item("hidden")], false)).toMatchObject({ status: "fix", priority: "low", advice: "software-update" });
+    expect(softwareFinding([item("update"), item("hidden")], false)).toMatchObject({ status: "fix", priority: "medium", advice: "software-update" });
   });
   it("passes only when everything visible is current", () => {
     expect(softwareFinding([item("current"), squarespace], true).status).toBe("pass");
@@ -336,7 +343,7 @@ describe("softwareFinding", () => {
   });
   it("says hidden versions are normal", () => expect(softwareFinding([item("hidden")], true).summary).toContain("normal and not a fault"));
   it("passes a hosted platform only when the page was read and the platform is clear", () => {
-    expect(softwareFinding([squarespace], true)).toMatchObject({ status: "pass", summary: expect.stringContaining("Squarespace, which looks after the software updates") });
+    expect(softwareFinding([squarespace], true)).toMatchObject({ status: "pass", summary: expect.stringContaining("Squarespace, which normally looks after the software updates") });
     expect(softwareFinding([squarespace], false).status).toBe("unconfirmed");
     expect(softwareFinding([{ ...squarespace, confidence: "hint" }], true).status).toBe("unconfirmed");
     expect(softwareFinding([item("managed", { name: "Cloudflare", kind: "cdn" })], true).status).toBe("unconfirmed");

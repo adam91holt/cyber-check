@@ -74,21 +74,25 @@ function newest(cycles: Cycle[]): string | null {
   return best;
 }
 
+/** The number after "?ver=" can belong to something else, so on its own it never earns a judgement. */
 export function assess(raw: RawDetection, feeds: Feeds | null, now: Date): Detected {
+  const d = judge(raw, feeds, now);
+  const weak = raw.version !== null && raw.confidence !== "certain" && raw.evidence.some((e) => e.endsWith(`?ver=${raw.version}`));
+  if (!weak || !["current", "update", "unsupported"].includes(d.state)) return d;
+  return { ...d, state: "unknown", supportEnds: null, note: `An address on your homepage suggests ${raw.name} ${raw.version}, but that number can mean something else. We'd need a second sign to compare it. Ask whoever looks after your site.` };
+}
+
+function judge(raw: RawDetection, feeds: Feeds | null, now: Date): Detected {
   const out: Detected = { ...raw, state: "unknown", latestInLine: null, latest: null, supportEnds: null, note: "", source: null };
   const say = (state: Detected["state"], note: string): Detected => ({ ...out, state, note });
   const { id, name, version } = raw;
 
-  if (raw.managed) return say("managed", `The provider looks after updates for ${name}, so there is no version for you to manage.`);
+  if (raw.managed) return say("managed", `The provider normally looks after updates for ${name}, so there is no version for you to manage.`);
   if (version === null) return say("hidden", `Your site doesn't show which version of ${name} it uses. That's normal and not a fault. Whoever looks after your site can tell you.`);
 
   // WordPress ships its own copies of these, and updating WordPress is the only right way to update them.
   if (/\/wp-includes\//.test(raw.evidence[0] ?? "") && raw.kind === "library") {
-    const alone = assess({ ...raw, evidence: [] }, feeds, now);
-    if (alone.state === "unsupported") {
-      return { ...alone, evidence: raw.evidence, note: `This copy of ${name} comes with WordPress, and its makers no longer support this version. That can be a sign WordPress itself is out of date, so check for WordPress updates.` };
-    }
-    return say("managed", `This copy of ${name} comes with WordPress and changes when WordPress is updated. Don't update it separately.`);
+    return say("bundled", `This copy of ${name} comes with WordPress and changes when WordPress is updated. Don't update it separately.`);
   }
 
   const v = parseVersion(version);
@@ -135,11 +139,15 @@ export function assess(raw: RawDetection, feeds: Feeds | null, now: Date): Detec
 
   const ends = out.supportEnds && Date.parse(out.supportEnds) - now.getTime() < 90 * DAY
     ? ` Support for this version ends on ${plainDate(out.supportEnds)}, so plan to move to a newer one.` : "";
+  const behindNewest = out.latest !== null && (compareVersions(version, out.latest) ?? 0) < 0;
+  if (id === "wordpress" && order < 0 && behindNewest && out.latest !== line.latest) {
+    return say("update", `Your site shows WordPress ${version}. WordPress only actively maintains its newest version, ${out.latest}. If you can't move to that yet, ${line.latest} is the newest release in your own line.`);
+  }
   if (order < 0) return say("update", `Your site shows ${name} ${version}. Version ${line.latest} is available and may include security fixes.${ends}${backport}`);
   if (id === "wordpress" && out.latest && (compareVersions(version, out.latest) ?? 0) < 0) {
     return say("update", `This is the latest release of WordPress ${line.cycle}, but WordPress only actively maintains its newest version, ${out.latest}. Older ones may still get some security fixes, with no promise.`);
   }
-  return say("current", `This is the latest release we know of in this version's line. We only see what your site reports, which can be wrong.${ends}`);
+  return say("current", `This matches the newest release we know of${behindNewest ? ` in this line, which still gets support. The newest overall is ${out.latest}` : ""}. We only see what your site reports, which can be wrong.${ends}`);
 }
 
 const list = (items: Detected[], withVersion: boolean) => {
@@ -156,15 +164,15 @@ export function softwareFinding(items: Detected[], pageRead: boolean): Finding {
   const old = inState("unsupported");
   if (old.length) {
     return { id, status: "fix", priority: "medium", advice: "software-unsupported", evidence: evidence(old),
-      summary: `Your site shows software its makers no longer support: ${list(old, true)}. That doesn't prove there's a problem, but it needs checking.` };
+      summary: `Your site shows software whose support has ended: ${list(old, true)}. That doesn't prove there's a problem, but it needs checking.` };
   }
   const behind = inState("update");
   if (behind.length) {
-    return { id, status: "fix", priority: "low", advice: "software-update", evidence: evidence(behind),
+    return { id, status: "fix", priority: "medium", advice: "software-update", evidence: evidence(behind),
       summary: `Your site shows software with a newer version available: ${list(behind, true)}.` };
   }
 
-  const yours = items.filter((d) => d.state !== "managed");
+  const yours = items.filter((d) => d.state !== "managed" && d.state !== "bundled");
   const unconfirmed = (summary: string, found: Detected[] = []): Finding => ({ id, status: "unconfirmed", summary, ...(found.length ? { evidence: evidence(found) } : {}) });
   if (!pageRead) return unconfirmed("We couldn't read your homepage, so we can't tell what software your site uses.");
   const hidden = inState("hidden");
@@ -173,12 +181,12 @@ export function softwareFinding(items: Detected[], pageRead: boolean): Finding {
   if (hidden.length) return unconfirmed(`We can see ${list(hidden, false)}, but not which version. Hiding it is normal and not a fault. Ask whoever looks after your website whether updates are being installed.`, hidden);
   if (yours.length) {
     return { id, status: "pass", evidence: evidence(yours),
-      summary: `The software versions we can see are up to date: ${list(yours, true)}. There may be other software we can't see.` };
+      summary: `The software versions we can see match the newest releases we know of in their lines: ${list(yours, true)}. There may be other software we can't see.` };
   }
   const platforms = items.filter(isPlatform);
   if (platforms.length) {
     return { id, status: "pass", evidence: evidence(platforms),
-      summary: `Your website runs on ${list(platforms, false)}, which looks after the software updates. We found nothing for you to update.` };
+      summary: `Your website runs on ${list(platforms, false)}, which normally looks after the software updates. We found nothing for you to update.` };
   }
   return unconfirmed("We couldn't tell what software your website is built with, so we can't say whether it's up to date.");
 }

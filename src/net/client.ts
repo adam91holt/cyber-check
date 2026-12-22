@@ -84,8 +84,11 @@ export class Client {
   private readonly mode: Mode;
   private readonly fetcher: FetchLike;
   private readonly note: (n: RequestNote) => void;
+  /** Set when the visitor leaves, so nothing more is asked of other sites. */
+  private readonly gone: AbortSignal | undefined;
 
-  constructor(mode: Mode, fetcher: FetchLike = (u, i) => fetch(u, i), totalMs: number = LIMITS.totalMs, note: (n: RequestNote) => void = () => {}) {
+  constructor(mode: Mode, fetcher: FetchLike = (u, i) => fetch(u, i), totalMs: number = LIMITS.totalMs, note: (n: RequestNote) => void = () => {}, gone?: AbortSignal) {
+    this.gone = gone;
     this.mode = mode;
     this.fetcher = fetcher;
     this.note = note;
@@ -107,8 +110,9 @@ export class Client {
     try {
       const left = Math.min(timeoutMs, this.deadline - Date.now());
       if (left <= 0) throw new Error("out of time");
+      if (this.gone?.aborted) throw new Error("visitor left");
       this.note({ n, kind, what, state: "start" });
-      const result = await run(AbortSignal.timeout(left));
+      const result = await run(this.gone ? AbortSignal.any([AbortSignal.timeout(left), this.gone]) : AbortSignal.timeout(left));
       this.note({ n, kind, what, state: result === null ? "failed" : "done" });
       return result;
     } catch (e) {

@@ -27,6 +27,10 @@
   --ease-soft: cubic-bezier(.2, .8, .2, 1);
 }
 
+/* Zoomed in, or a phone on its side: let the page scroll instead of squeezing the list. */
+@custom-variant short (@media (max-height: 560px) and (max-width: 1023px));
+@custom-variant stubby (@media (max-height: 700px) and (max-width: 1023px));
+
 @layer base {
   html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
   body { background: var(--color-cream); color: var(--color-body); font-family: var(--font-sans); font-size: 1.0625rem; line-height: 1.6; -webkit-font-smoothing: antialiased; }
@@ -34,7 +38,9 @@
   p { text-wrap: pretty; }
   button, summary, label:has(input), [role="tab"] { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
-  :focus-visible { outline: 3px solid var(--color-sky); outline-offset: 3px; border-radius: .5rem; }
+  /* Dark line with a white edge, so it shows on every surface. Pale on the dark sections. */
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 2px; box-shadow: 0 0 0 2px #fff; border-radius: .5rem; }
+  .bg-night :focus-visible { outline-color: #9FDBFA; box-shadow: 0 0 0 2px var(--color-ink); }
   ::selection { background: #BDE6FB; color: var(--color-ink); }
 }
 

@@ -1,9 +1,10 @@
-import { ArrowRight, Check, Copy, Printer, RefreshCw } from "lucide-react";
-import { motion } from "motion/react";
+import { ArrowRight, Check, ChevronDown, Copy, Printer, RefreshCw } from "lucide-react";
+import * as m from "motion/react-m";
 import { Accordion } from "radix-ui";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Report, Result } from "../../../src/checks/run.ts";
-import { AREAS, asText, count, nzTime, PRIORITY, plural, verdict } from "../lib/copy.ts";
+import type { Diorama, Station } from "../scene.ts";
+import { AREAS, asText, count, nzTime, PRIORITY, plural, topFixes, verdict } from "../lib/copy.ts";
 import { FindingRow } from "./Finding.tsx";
 import { MailFlow } from "./MailFlow.tsx";
 import { NewsSection } from "./News.tsx";
@@ -11,11 +12,11 @@ import { SoftwareSection } from "./Software.tsx";
 import { Button, Card, cn } from "./ui.tsx";
 
 const Section = ({ id, title, lead, children, tint }: { id: string; title: string; lead?: string; children: ReactNode; tint?: boolean }) => (
-  <section id={id} aria-labelledby={`${id}-title`} className={cn("py-14 sm:py-20", tint && "bg-[#EDE9DF]")}>
+  <section id={id} aria-labelledby={`${id}-title`} className={cn("py-10 sm:py-16", tint && "bg-[#EDE9DF]")}>
     <div className="shell">
-      <h2 id={`${id}-title`} className="text-4xl sm:text-5xl">{title}</h2>
-      {lead && <p className="mt-4 max-w-2xl text-lg">{lead}</p>}
-      <div className="mt-8 sm:mt-10">{children}</div>
+      <h2 id={`${id}-title`} className="text-[2rem] sm:text-5xl">{title}</h2>
+      {lead && <p className="mt-3 max-w-2xl text-lg">{lead}</p>}
+      <div className="mt-6 sm:mt-8">{children}</div>
     </div>
   </section>
 );
@@ -29,7 +30,7 @@ function Tally({ report }: { report: Report }) {
   return (
     <div>
       <div aria-hidden className="flex h-3.5 gap-1 overflow-hidden rounded-full">
-        {parts.map((p, i) => p.n > 0 && <motion.span key={p.label} initial={{ flexGrow: 0.001 }} animate={{ flexGrow: p.n }} transition={{ duration: 0.9, delay: 0.15 + i * 0.08, ease: [0.2, 0.8, 0.2, 1] }} className={cn("h-full basis-0 rounded-sm", p.bar)} />)}
+        {parts.map((p, i) => p.n > 0 && <m.span key={p.label} initial={{ flexGrow: 0.001 }} animate={{ flexGrow: p.n }} transition={{ duration: 0.9, delay: 0.15 + i * 0.08, ease: [0.2, 0.8, 0.2, 1] }} className={cn("h-full basis-0 rounded-sm", p.bar)} />)}
       </div>
       <dl className="mt-4 flex flex-wrap gap-x-9 gap-y-3">
         {parts.map((p) => <div key={p.label} className="flex flex-row-reverse items-baseline gap-2"><dt className="flex items-center gap-2 text-[.98rem] text-body">{p.label}</dt><dd className="font-sans text-3xl font-semibold tabular-nums tracking-tight text-ink">{p.n}</dd></div>)}
@@ -39,27 +40,115 @@ function Tally({ report }: { report: Report }) {
 }
 
 function TopFix({ r, i, onOpen }: { r: Result; i: number; onOpen: () => void }) {
+  const first = i === 0;
   return (
-    <motion.li initial={{ opacity: 0, y: 26 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.09, duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }} className="flex">
-      <button onClick={onOpen} className={cn("group flex w-full flex-col rounded-[1.75rem] p-6 text-left shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-8", i === 0 ? "bg-blue text-white" : "bg-white")}>
-        <span className="flex items-center justify-between"><span className={cn("font-serif text-6xl leading-none", i === 0 ? "text-white" : "text-blue")}>{i + 1}</span><span className={cn("rounded-full px-3 py-1 text-[.8125rem] font-semibold", i === 0 ? "bg-white text-blue-dark" : "bg-pale text-blue-dark")}>{PRIORITY[r.priority!]}</span></span>
-        <span className={cn("mt-7 font-serif text-[1.65rem] leading-[1.15]", i === 0 ? "text-white" : "text-heading")}>{r.summary.split(/(?<=\.)\s/)[0]}</span>
-        <span className={cn("mt-4 mb-6 text-[.98rem]", i === 0 ? "text-white/90" : "text-body")}>{r.advice?.seriousness}</span>
-        <span className={cn("mt-auto inline-flex items-center gap-2 font-semibold", i === 0 ? "text-white" : "text-blue")}>Show me how<ArrowRight aria-hidden className="size-5 transition-transform group-hover:translate-x-1" /></span>
+    <m.li initial={{ opacity: 0, y: 26 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ delay: i * 0.09, duration: 0.5, ease: [0.2, 0.8, 0.2, 1] }} className={cn("flex", first && "lg:row-span-2")}>
+      <button onClick={onOpen} className={cn("group flex w-full gap-5 rounded-[1.75rem] p-5 text-left shadow-card transition duration-300 hover:-translate-y-1 hover:shadow-lift sm:p-8", first ? "bg-blue text-white lg:flex-col lg:p-11" : "bg-white")}>
+        <span aria-hidden className={cn("font-serif leading-[.85]", first ? "text-6xl text-white lg:text-[8.5rem]" : "text-5xl text-blue sm:text-6xl")}>{i + 1}</span>
+        <span className="flex min-w-0 flex-1 flex-col items-start">
+          <span className={cn("rounded-full px-3 py-1 text-[.8125rem] font-semibold", first ? "bg-white text-blue-dark lg:mt-auto" : "bg-pale text-blue-dark")}>{PRIORITY[r.priority!]}</span>
+          <span className={cn("mt-3 font-serif leading-[1.15]", first ? "text-[1.7rem] text-white lg:text-[2.6rem]" : "text-[1.35rem] text-heading sm:text-[1.65rem]")}>{r.summary.split(/(?<=\.)\s/)[0]}</span>
+          <span className={cn("mt-3 text-[.98rem]", first ? "text-white/90 lg:text-lg" : "hidden text-body sm:block")}>{r.advice?.seriousness}</span>
+          <span className={cn("mt-4 inline-flex items-center gap-2 font-semibold", first ? "text-white" : "text-blue")}>Show me how<ArrowRight aria-hidden className="size-5 transition-transform group-hover:translate-x-1" /></span>
+        </span>
       </button>
-    </motion.li>
+    </m.li>
   );
 }
 
-export function Results({ report, example, took, reduced, preview, onAgain, onHeroSeen }: {
-  report: Report; example: boolean; took: number; reduced: boolean; preview: string | null; onAgain: () => void; onHeroSeen: (seen: boolean) => void;
+const PLACES: { s: Station; to: string; name: string }[] = [
+  { s: "email", to: "email", name: "Email" }, { s: "website", to: "website", name: "Website" }, { s: "domain", to: "domain", name: "Domain" }, { s: "software", to: "software", name: "Software" }, { s: "news", to: "news", name: "Alerts" },
+];
+/** Links that stay with the matching places in the miniature. Desktop only, as a phone has the menu right there. */
+function Places({ scene, report }: { scene: RefObject<Diorama | null>; report: Report }) {
+  const box = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const place = () => {
+      raf = requestAnimationFrame(place);
+      const d = scene.current, el = box.current;
+      if (!d || !el) return;
+      const base = el.getBoundingClientRect();
+      if (!base.width) return; // not shown at this size
+      for (const li of el.children as HTMLCollectionOf<HTMLElement>) {
+        const p = d.where(li.dataset.s as Station);
+        li.style.transform = `translate(${(p.x - base.left).toFixed(1)}px, ${(p.y - base.top - 30).toFixed(1)}px) translate(-50%, -100%)`;
+      }
+    };
+    raf = requestAnimationFrame(place);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const says = (s: Station) => {
+    const list = report.results.filter((r) => (s === "software" ? r.id === "software" : r.area === s && r.id !== "software"));
+    if (s === "news") { const n = report.news.related.length; return n ? `${n} about your software` : "Recent notices"; }
+    if (list.every((r) => r.status === "not_available")) return "Not checked";
+    const n = list.filter((r) => r.status === "fix").length, q = list.filter((r) => r.status === "unconfirmed").length;
+    if (s === "software") return n ? "Needs a look" : q ? "Couldn't confirm" : "Passed";
+    return n ? `${n} to fix` : q ? `${q} unconfirmed` : "All passed";
+  };
+  return (
+    <ul ref={box} aria-label="Places in the picture" className="pointer-events-none fixed inset-0 hidden lg:block">
+      {PLACES.map((p) => (
+        <li key={p.s} data-s={p.s} className="absolute left-0 top-0">
+          <a href={`#${p.to}`} className="pointer-events-auto block whitespace-nowrap rounded-xl bg-white px-3.5 py-2 text-[.875rem] leading-tight shadow-lift transition-colors hover:bg-ink hover:text-white [&:hover>b]:text-white"><b className="block font-semibold text-ink">{p.name}</b>{says(p.s)}</a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Passed checks fold away, because the work is in the other ones. */
+function Area({ list, ranks }: { list: Result[]; ranks: string[] }) {
+  const [all, setAll] = useState(false);
+  const todo = list.filter((r) => r.status !== "pass"), good = list.filter((r) => r.status === "pass");
+  const row = (r: Result) => <FindingRow key={r.id} r={r} rank={ranks.indexOf(r.id) + 1 || undefined} />;
+  return (
+    <Card className="divide-y divide-line overflow-hidden">
+      {todo.map(row)}
+      {good.length > 0 && (
+        <button aria-expanded={all} onClick={() => setAll(!all)} className="flex min-h-16 w-full items-center gap-3.5 px-4 text-left font-semibold text-verified transition-colors hover:bg-verified-pale/60 focus-visible:-outline-offset-4 sm:gap-5 sm:px-7">
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-verified-pale sm:size-9"><Check className="size-[1.1rem]" strokeWidth={2.6} /></span>
+          <span className="flex-1">{plural(good.length, "check")} passed</span>
+          <ChevronDown aria-hidden className={cn("size-5 text-muted transition-transform duration-300", all && "rotate-180")} />
+        </button>
+      )}
+      {all && good.map(row)}
+    </Card>
+  );
+}
+
+function Menu({ items, example }: { items: (readonly [string, string])[]; example: boolean }) {
+  const [now, setNow] = useState("");
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) setNow(e.target.id); }, { rootMargin: "-25% 0px -65% 0px" });
+    for (const [id] of items) { const el = document.getElementById(id); if (el) io.observe(el); }
+    return () => io.disconnect();
+  }, [items.length]);
+  useEffect(() => {
+    const el = list.current, a = el?.querySelector<HTMLElement>("[aria-current]");
+    if (el && a) el.scrollTo({ left: a.offsetLeft - el.clientWidth / 2 + a.offsetWidth / 2 });
+  }, [now]);
+  return (
+    <nav aria-label="Report sections" className="sticky top-0 z-20 border-y border-line bg-cream/95 backdrop-blur-md">
+      <ul ref={list} className="shell relative flex items-center overflow-x-auto py-1.5 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,#000_86%,transparent)] sm:gap-1">
+        {example && <li className="mr-1 shrink-0 rounded-full bg-ink px-3 py-1.5 text-[.8125rem] font-semibold text-white">Example</li>}
+        {items.map(([id, name]) => <li key={id}><a href={`#${id}`} aria-current={now === id ? "location" : undefined} className="flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-[.95rem] font-semibold text-ink transition-colors hover:text-blue aria-[current]:bg-white aria-[current]:text-blue aria-[current]:shadow-card sm:px-4">{name}</a></li>)}
+        <li aria-hidden className="w-10 shrink-0 sm:hidden" />
+      </ul>
+    </nav>
+  );
+}
+
+export function Results({ report, example, took, reduced, scene, preview, onAgain, onHeroSeen }: {
+  report: Report; example: boolean; took: number; reduced: boolean; /** Null when the miniature can't run here. */ scene: RefObject<Diorama | null> | null; preview: string | null; onAgain: () => void; onHeroSeen: (seen: boolean) => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null), hero = useRef<HTMLElement>(null);
   const [open, setOpen] = useState<string[]>([]);
   const [copied, setCopied] = useState<"" | "yes" | "no">("");
   const v = useMemo(() => verdict(report), [report]);
-  const { fixes, missing } = count(report);
-  const top = fixes.filter((f) => f.priority !== "low").concat(fixes.filter((f) => f.priority === "low")).slice(0, 3);
+  const { missing } = count(report);
+  const top = topFixes(report), ranks = top.map((t) => t.id as string);
   const email = report.results.filter((r) => r.area === "email" && r.status !== "not_available");
   const ownEmail = email.some((r) => r.status !== "unconfirmed" );
 
@@ -86,14 +175,14 @@ export function Results({ report, example, took, reduced, preview, onAgain, onHe
 
   return (
     <div className="screen relative z-10">
-      <section ref={hero} className="shell relative grid min-h-[min(46rem,calc(100svh-5.25rem))] content-start pb-10 pt-[33svh] lg:grid-cols-[1.05fr_1fr] lg:content-center lg:pt-4">
-        <div>
+      <section ref={hero} className="shell relative grid min-h-[min(46rem,calc(100svh-5.25rem))] content-start pb-8 lg:grid-cols-[1.05fr_1fr] lg:content-center lg:pt-4">
+        <div className={scene ? "pt-[13.4rem] stubby:pt-[9.2rem] lg:pt-0" : "pt-6"}>
           {example && <p className="mb-4 inline-block rounded-full bg-ink px-4 py-1.5 text-[.95rem] font-semibold text-white">Example: a made-up organisation, not a live result</p>}
           <p className="text-lg font-semibold text-blue [overflow-wrap:anywhere]">{report.host}</p>
-          <h1 ref={title} tabIndex={-1} className="mt-2 text-[clamp(2.7rem,10vw,5rem)] outline-none lg:text-[clamp(3.4rem,5.2vw,5rem)]">{v.title}</h1>
-          <p className="mt-4 max-w-lg text-xl">{v.line}</p>
-          <div className="mt-8 max-w-xl"><Tally report={report} /></div>
-          <div className="mt-8 flex flex-wrap gap-2.5">
+          <h1 ref={title} tabIndex={-1} className="mt-2 text-[clamp(2.4rem,9.6vw,5rem)] outline-none lg:text-[clamp(3.4rem,5.2vw,5rem)]">{v.title}</h1>
+          <p className="mt-3 max-w-lg text-lg sm:mt-4 sm:text-xl">{v.line}</p>
+          <div className="mt-6 max-w-xl sm:mt-8"><Tally report={report} /></div>
+          <div className="mt-6 flex flex-wrap gap-2.5 sm:mt-8">
             <Button onClick={copy}>{copied === "yes" ? <Check aria-hidden className="size-4" /> : <Copy aria-hidden className="size-4" />}{copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy. Try printing" : "Copy for your web person"}</Button>
             <Button kind="quiet" onClick={() => print()}><Printer aria-hidden className="size-4" />Print or save</Button>
             <Button kind="quiet" onClick={onAgain}><RefreshCw aria-hidden className="size-4" />{example ? "Check your own" : "Check again"}</Button>
@@ -101,14 +190,11 @@ export function Results({ report, example, took, reduced, preview, onAgain, onHe
           <p role="status" className="sr-only">{copied === "yes" ? "Copied" : copied === "no" ? "Couldn't copy" : ""}</p>
           <p className="mt-6 max-w-xl text-[.9rem] text-muted">{example ? "Recorded" : "Checked"} {nzTime(report.checkedAt)}, New Zealand time, with {plural(report.requests, "request")}{took && !example ? ` in ${(took / 1000).toFixed(1)} seconds` : ""}. Rules version {report.rulesVersion}.{report.host !== report.domain && ` Email and domain checks are for ${report.domain}.`} <a className="link" href="https://thecolab.ai/contact">Something wrong? Tell us</a></p>
         </div>
+        {scene && <Places scene={scene} report={report} />}
       </section>
 
-      <div className="bg-cream">
-        <nav aria-label="Report sections" className="sticky top-0 z-20 border-y border-line bg-cream/95 backdrop-blur-md">
-          <ul className="shell flex gap-1 overflow-x-auto py-2 [scrollbar-width:none]">
-            {nav.filter((n) => n[2]).map(([id, name]) => <li key={id}><a href={`#${id}`} className="block whitespace-nowrap rounded-full px-4 py-2 text-[.95rem] font-semibold text-ink hover:bg-white hover:text-blue">{name}</a></li>)}
-          </ul>
-        </nav>
+      <div className="relative bg-cream">
+        <Menu items={nav.filter((n) => n[2]).map(([id, name]) => [id, name] as const)} example={example} />
 
         {(missing.length > 0 || !report.adviceReviewed) && (
           <div className="shell space-y-3 pt-8 [&>p]:rounded-2xl [&>p]:bg-pale [&>p]:px-5 [&>p]:py-4 [&>p]:text-ink">
@@ -119,7 +205,7 @@ export function Results({ report, example, took, reduced, preview, onAgain, onHe
 
         {top.length > 0 && (
           <Section id="fix-first" title={top.length === 1 ? "Where to start" : "Start here, in this order"}>
-            <ol className={cn("grid gap-4", top.length === 3 ? "lg:grid-cols-3" : top.length === 2 ? "lg:grid-cols-2" : "max-w-2xl")}>{top.map((r, i) => <TopFix key={r.id} r={r} i={i} onOpen={() => jump(r.id)} />)}</ol>
+            <ol className={cn("grid gap-3 sm:gap-4", top.length === 3 ? "lg:grid-cols-[1.15fr_1fr]" : top.length === 2 ? "lg:grid-cols-2" : "max-w-2xl")}>{top.map((r, i) => <TopFix key={r.id} r={r} i={i} onOpen={() => jump(r.id)} />)}</ol>
           </Section>
         )}
 
@@ -130,15 +216,15 @@ export function Results({ report, example, took, reduced, preview, onAgain, onHe
             const good = ran.filter((r) => r.status === "pass").length;
             return (
               <Section key={a.id} id={a.id} tint={i % 2 === 0} title={a.question} lead={ran.length ? `${a.name}: ${good} of ${ran.length} checks passed.` : undefined}>
-                {a.id === "email" && ownEmail && <div className="mb-6"><MailFlow results={report.results} reduced={reduced} /></div>}
-                {ran.length ? <div className="space-y-3">{ran.map((r) => <FindingRow key={r.id} r={r} />)}</div>
-                  : <Card className="p-7 sm:p-9"><h3 className="text-2xl">Not checked in this preview</h3><p className="mt-2 max-w-2xl">These {list.length} checks need us to open the homepage, and this preview only opens {preview}. They'll run for every address once the site is live.</p></Card>}
+                {a.id === "email" && ownEmail && <div className="mb-4"><MailFlow results={report.results} reduced={reduced} /></div>}
+                {ran.length ? <Area list={ran} ranks={ranks} />
+                  : <Card className="p-6 sm:p-9"><h3 className="text-2xl">Not checked in this preview</h3><p className="mt-2 max-w-2xl">These {list.length} checks need us to open the homepage, and this preview only opens {preview}. They'll run for every address once the site is live.</p></Card>}
               </Section>
             );
           })}
         </Accordion.Root>
 
-        <Section id="software" tint={false} title="What is it all built on?" lead="Software we recognised from your homepage and public domain settings, compared with its maker's own release information."><SoftwareSection s={report.software} preview={preview} /></Section>
+        <Section id="software" tint={false} title="What is it all built on?" lead="Software we recognised from your homepage and public domain settings, compared with release and support dates from endoflife.date."><SoftwareSection s={report.software} preview={preview} /></Section>
         <Section id="news" tint title="On the noticeboard" lead="Recent security notices from official sources. Each one opens on the source's own website."><NewsSection news={report.news} now={report.checkedAt} checked={report.software !== null} /></Section>
       </div>
     </div>

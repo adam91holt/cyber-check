@@ -103,12 +103,14 @@ export async function handle(request: Request, env: Env, fetcher: FetchLike = pl
   const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
   const writer = writable.getWriter();
   const encoder = new TextEncoder();
+  const gone = new AbortController();
+  writer.closed.catch(() => gone.abort());
   const send = (e: ScanEvent) => void writer.write(encoder.encode(`${JSON.stringify(e)}\n`)).catch(() => {});
   const work = (async () => {
     try {
       const feeds = await loadFeeds(env.FEEDS).catch(() => null);
       const t0 = Date.now();
-      const client = new Client(mode, fetcher, LIMITS.totalMs, (n) => send({ t: "request", ...n, ms: Date.now() - t0 }));
+      const client = new Client(mode, fetcher, LIMITS.totalMs, (n) => send({ t: "request", ...n, ms: Date.now() - t0 }), gone.signal);
       const report = await runChecks(client, target.host, target.domain, { mode, shared: target.shared, feeds, emit: send });
       if (!report) send({ t: "error", error: "We couldn't find that domain. Check the spelling." });
     } catch {

@@ -1,8 +1,9 @@
 import type { Result } from "../../../src/checks/run.ts";
 import type { Area, CheckId } from "../../../src/checks/types.ts";
 import type { SoftwareReport } from "../../../src/software/types.ts";
-import type { Diorama, LetterEnd, Layer, Mark, Station } from "../scene.ts";
-import { STATE } from "./copy.ts";
+import type { Diorama, Layer, Mark, Station } from "../scene.ts";
+import { STATE, topFixes } from "./copy.ts";
+import { mailEnd, type MailEnd } from "./mail.ts";
 import type { Feed } from "./scan.ts";
 
 export interface Shown {
@@ -22,14 +23,14 @@ const STOPS: { area: Area; caption: string }[] = [
   { area: "domain", caption: "Domain: can people trust the sign?" },
 ];
 
-const letterEnd = (dmarc: Result): LetterEnd =>
-  dmarc.status === "unconfirmed" ? "unsure" : dmarc.status === "pass" ? (/\bp\s*=\s*reject\b/i.test(dmarc.evidence ?? "") ? "stopped" : "junk") : "in";
-const LETTERS: Record<LetterEnd, string> = {
-  in: "The fake letter got through. Nothing asks other mail systems to stop it.",
-  junk: "The fake letter went in the junk. Your settings ask for that.",
-  stopped: "The fake letter was turned away. Your settings ask for that.",
-  unsure: "We couldn't tell what would happen to the fake letter.",
+const LETTERS: Record<MailEnd, string> = {
+  inbox: "A fake would probably get through. Nothing asks other mail systems to stop it.",
+  partly: "Some fakes would be stopped. Your settings are only partly switched on.",
+  junk: "A fake would probably go to junk. Your settings ask for that.",
+  refused: "A fake would probably be turned away. Your settings ask for that.",
+  unknown: "We couldn't tell what would happen to a fake.",
 };
+const ACT = { inbox: "in", partly: "unsure", junk: "junk", refused: "stopped", unknown: "unsure" } as const;
 
 const RANK = { cms: 0, builder: 0, shop: 0, plugin: 1, theme: 1, language: 2, framework: 2, library: 3, server: 4, cdn: 5, hosting: 5 } as Record<string, number>;
 export function layersFrom(s: SoftwareReport): Layer[] {
@@ -38,7 +39,7 @@ export function layersFrom(s: SoftwareReport): Layer[] {
     .sort((a, b) => Number(STATE[b.state].tone === "act") - Number(STATE[a.state].tone === "act") || RANK[a.kind]! - RANK[b.kind]!)
     .slice(0, 5)
     .sort((a, b) => RANK[a.kind]! - RANK[b.kind]!)
-    .map((i) => ({ name: i.name, detail: i.version ?? (i.managed ? "kept up to date" : "version hidden"), tone: STATE[i.state].tone === "act" ? "act" : i.state === "current" ? "ok" : "plain" }));
+    .map((i) => ({ name: i.name, detail: i.version ?? (i.managed ? "provider updates it" : "version hidden"), tone: STATE[i.state].tone === "act" ? "act" : i.state === "current" ? "ok" : "plain", old: i.state === "unsupported" }));
 }
 
 export interface Direct { feed: Feed; scene: () => Diorama | null; show: (s: Partial<Shown>) => void; skipped: () => boolean; reduced: boolean; signal: AbortSignal }
@@ -66,7 +67,7 @@ export async function direct({ feed, scene, show, skipped, reduced, signal }: Di
     show({ station: area as Station, caption, current: checks[0]!.id });
     await Promise.all([act((d) => d.go(area as Station)), pause(500)]);
     void act((d) => d.sweep(area as Station));
-    await pause(450);
+    await pause(400);
     for (const c of checks) {
       show({ current: c.id });
       const r = await feed.result(c.id).promise;
@@ -74,16 +75,22 @@ export async function direct({ feed, scene, show, skipped, reduced, signal }: Di
       revealed.set(c.id, r);
       show({ revealed: new Map(revealed) });
       void act((d) => d.mark(area as Station, r.status as Mark));
-      await pause(330);
+      // Passes go by quickly. Anything to fix gets its own moment and its own words.
+      if (r.status === "fix") { show({ caption: `To fix: ${r.title}` }); await pause(r.priority === "low" ? 620 : 1000); }
+      else await pause(r.status === "pass" ? 130 : 320);
     }
     show({ current: null });
     if (area === "email") {
-      const end = letterEnd(revealed.get("dmarc")!);
-      if (revealed.get("mx")?.status !== "unconfirmed" || end !== "unsure") {
-        show({ caption: "A real letter, then a fake one with your name on it" });
-        await act((d) => d.letters(end));
+      const end = mailEnd(revealed.get("dmarc")), real = revealed.get("mx")?.status === "pass";
+      if (end !== "unknown") {
+        if (real) {
+          show({ caption: "To show what that means: here comes a real letter for you" });
+          await act((d) => d.letters("real"));
+        }
+        show({ caption: "Now a fake one, with your name on it. (We don't send any email.)" });
+        await act((d) => d.letters(ACT[end]));
         show({ caption: LETTERS[end] });
-        await pause(1300);
+        await pause(1500);
       }
     }
     if (area === "website") {
@@ -91,11 +98,11 @@ export async function direct({ feed, scene, show, skipped, reduced, signal }: Di
       const locked = https.status === "pass" ? true : https.status === "fix" ? false : null;
       show({ caption: locked ? "The connection is secure, so the door shuts and locks" : locked === false ? "The secure address doesn't stay secure, so the door stays open" : "We couldn't tell if the door locks" });
       await act((d) => Promise.all([d.door(locked), d.windows(passes)]));
-      await pause(900);
+      await pause(700);
     }
     if (area === "domain") {
       await act((d) => d.seal(revealed.get("dnssec")?.status === "pass"));
-      await pause(600);
+      await pause(400);
     }
     stop();
   }
@@ -107,25 +114,25 @@ export async function direct({ feed, scene, show, skipped, reduced, signal }: Di
     const r = await feed.result("software").promise;
     stop();
     const layers = s ? layersFrom(s) : [];
-    show({ software: s, caption: s?.items.length ? `We could see signs of ${s.items.length} ${s.items.length === 1 ? "product" : "products"}` : "The page didn't show what it runs on" });
+    show({ software: s, caption: s?.items.length ? `We could see signs of ${s.items.length} ${s.items.length === 1 ? "product" : "products"}` : s?.pageRead ? "The page didn't show what it runs on" : "We couldn't read the homepage" });
     await act((d) => d.lift(layers));
     revealed.set("software", r);
     show({ revealed: new Map(revealed) });
     await act((d) => d.mark("software", r.status as Mark));
-    await pause(1700);
+    await pause(1400);
     await act((d) => d.lower());
   } else show({ software: null });
 
   const news = await feed.news.promise;
   stop();
   const n = news ? news.related.length + news.general.length : 0;
-  show({ station: "news", caption: n ? `Pinning up ${n} recent security ${n === 1 ? "notice" : "notices"}` : "No security notices to show right now", news: n });
+  show({ station: "news", caption: n ? (n > 5 ? `Pinning up the first 5 of ${n} security notices` : `Pinning up ${n} recent security ${n === 1 ? "notice" : "notices"}`) : "No security notices to show right now", news: n });
   if (n) { await act((d) => d.go("news")); await act((d) => d.pin(n)); await pause(700); }
 
-  await feed.done.promise;
+  const first = topFixes(await feed.done.promise)[0];
   stop();
-  show({ station: "home", caption: "Done. Here's what we found." });
+  show({ station: "home", caption: first ? "Done. The kea has found where to start." : "Done. Here's what we found." });
   await act((d) => d.go("home"));
-  await act((d) => d.finish());
+  await act((d) => d.finish(first ? (first.id === "software" ? "software" : (first.area as Station)) : null));
   await pause(500);
 }

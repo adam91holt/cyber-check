@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { Diorama } from "../scene.ts";
 import { cn } from "./ui.tsx";
 
@@ -8,18 +8,17 @@ export type Inset = { left?: number; right?: number; top?: number; bottom?: numb
  * One canvas for the whole site, fixed behind the page. three.js loads after the form is usable,
  * and everything works without it.
  */
-export function Stage({ scene, reduced, inset, hidden, scrolls, still, onReady }: {
+export function Stage({ scene, reduced, inset, hidden, scrolls, still, ready, setReady }: {
   scene: RefObject<Diorama | null>; reduced: boolean; hidden: boolean;
   /** On a phone the miniature has its own space at the top, so it scrolls away with the page. */
   scrolls: boolean;
   /** Show a picture of the miniature until the real one is ready, or for good if it can't run here. */
   still: boolean;
-  inset: (w: number, h: number) => Inset; onReady: () => void;
+  inset: (w: number, h: number) => Inset; ready: boolean; setReady: (on: boolean) => void;
 }) {
   const holder = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const insetRef = useRef(inset);
-  const [ready, setReady] = useState(false);
   insetRef.current = inset;
 
   useEffect(() => {
@@ -34,7 +33,6 @@ export function Stage({ scene, reduced, inset, hidden, scrolls, still, onReady }
         if (gone || !canvas.current) return;
         scene.current = createDiorama(canvas.current, { reduced });
         lay();
-        onReady();
         setReady(true);
       } catch { /* No WebGL here. The page carries on without the miniature. */ }
     };

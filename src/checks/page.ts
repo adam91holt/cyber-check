@@ -100,6 +100,9 @@ function* loads(name: string, attrs: Map<string, string>): Generator<[Kind, stri
   }
 }
 
+/** Far more than any ordinary homepage. Keeps a hostile one from using up our time. */
+const MAX_ADDRESSES = 4000;
+
 export function judgeMixed(html: string | null, truncated: boolean, headers: Headers): Finding {
   if (html === null) return { id: "mixed", status: "unconfirmed", summary: "We couldn't read your homepage, so we can't say how its parts load." };
   // The report-only header asks browsers to change nothing, so it doesn't count.
@@ -108,6 +111,7 @@ export function judgeMixed(html: string | null, truncated: boolean, headers: Hea
   let baseSet = false;
   let inHead = true;
   let tags = 0;
+  let addresses = 0;
   const found: Record<Kind, Set<string>> = { form: new Set(), active: new Set(), passive: new Set() };
   for (const { name, attrs } of scanTags(html)) {
     tags++;
@@ -123,9 +127,9 @@ export function judgeMixed(html: string | null, truncated: boolean, headers: Hea
     }
     // Browsers with this rule load scripts, frames and images, and send forms, over https instead.
     // It leaves ordinary links to other sites alone, and we don't report those.
-    if (upgraded) continue;
+    if (upgraded || addresses > MAX_ADDRESSES) continue;
     for (const [kind, what, raw] of loads(name, attrs)) {
-      if (!raw?.trim()) continue;
+      if (!raw?.trim() || ++addresses > MAX_ADDRESSES) continue;
       const url = URL.parse(raw, base);
       if (url?.protocol === "http:" && !isLocal(url.hostname)) found[kind].add(`${what}: http://${url.hostname.slice(0, 36)}`);
     }
@@ -135,7 +139,7 @@ export function judgeMixed(html: string | null, truncated: boolean, headers: Hea
   if (found.form.size) return fix("form", "high", "A form on your homepage sends what people type over a connection that isn't secure.");
   if (found.active.size) return fix("active", "medium", "Your homepage asks for working parts, such as scripts, over a connection that isn't secure.");
   if (found.passive.size) return fix("passive", "low", "Your homepage asks for pictures, sound or video over a connection that isn't secure.");
-  if (truncated) return { id: "mixed", status: "unconfirmed", summary: "Your homepage is very long. The part we read was fine, but we didn't see all of it." };
+  if (truncated || addresses > MAX_ADDRESSES) return { id: "mixed", status: "unconfirmed", summary: "Your homepage is very long. The part we read was fine, but we didn't see all of it." };
   if (!tags) return { id: "mixed", status: "unconfirmed", summary: "Your homepage came back empty, so there was nothing for us to check." };
   return {
     id: "mixed", status: "pass",

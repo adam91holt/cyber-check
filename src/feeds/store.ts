@@ -32,6 +32,7 @@ export const isStale = (feeds: Feeds, now: Date): boolean => !(now.getTime() - D
 export const saveFeeds = (kv: KVNamespace, feeds: Feeds): Promise<void> => kv.put(KEY, JSON.stringify(feeds));
 
 let inFlight: Promise<Feeds> | null = null;
+let startedAt = 0;
 
 /**
  * Refreshes and saves, unless someone else is already doing it. The KV lock is approximate, because KV
@@ -40,7 +41,11 @@ let inFlight: Promise<Feeds> | null = null;
  */
 export function refreshAndSave(kv: KVNamespace | undefined, fetcher: FetchLike, now: Date): Promise<Feeds> {
   if (!kv) return loadFeeds(kv);
-  inFlight ??= (async () => {
+  // Workers can end a request part way, which would leave this promise hanging for ever.
+  if (Date.now() - startedAt > LOCK_SECONDS * 1000) inFlight = null;
+  if (inFlight) return inFlight;
+  startedAt = Date.now();
+  const mine = (inFlight = (async () => {
     const current = await loadFeeds(kv);
     try {
       if (await kv.get(LOCK)) return current;
@@ -51,6 +56,6 @@ export function refreshAndSave(kv: KVNamespace | undefined, fetcher: FetchLike, 
     } catch {
       return current;
     }
-  })().finally(() => { inFlight = null; });
-  return inFlight;
+  })().finally(() => { if (inFlight === mine) inFlight = null; }));
+  return mine;
 }

@@ -17,6 +17,7 @@ export const STATE: Record<SoftwareState, { label: string; tone: "ok" | "act" | 
   update: { label: "Update available", tone: "act" },
   unsupported: { label: "No longer supported", tone: "act" },
   hidden: { label: "Version not visible", tone: "soft" },
+  bundled: { label: "Updated with WordPress", tone: "soft" },
   managed: { label: "Provider updates it", tone: "soft" },
   unknown: { label: "Can't compare", tone: "soft" },
 };
@@ -29,9 +30,15 @@ export const KIND: Record<Detected["kind"], string> = {
   email: "Email service", dns: "Domain name service", analytics: "Visitor tracking",
 };
 
+/** "Looks current" would mislead when a newer line is out. */
+export const stateLabel = (s: Detected): string =>
+  s.state === "current" && s.latest && s.latest !== s.version ? "Latest in its line" : STATE[s.state].label;
+
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const nzDate = (iso: string) => new Date(iso).toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric", timeZone: "Pacific/Auckland" });
 export const nzTime = (iso: string) => new Date(iso).toLocaleString("en-NZ", { dateStyle: "long", timeStyle: "short", timeZone: "Pacific/Auckland" });
+
+export const CAUTION = "We only looked at your homepage. We didn't test for weaknesses, and there may be software we can't see. Back up and talk to whoever looks after your site before you change anything.";
 
 export const count = (r: Report) => {
   const by = (s: Status) => r.results.filter((x) => x.status === s);
@@ -40,18 +47,21 @@ export const count = (r: Report) => {
 
 /** The headline is chosen by rule, and never says a site is secure. */
 export function verdict(r: Report): { title: string; line: string } {
-  const { fixes, unsure } = count(r);
+  const { fixes, unsure, passes } = count(r);
   const high = fixes.filter((f) => f.priority === "high").length;
   const medium = fixes.filter((f) => f.priority === "medium").length;
   if (high) return { title: high === 1 ? "One thing to fix first." : `${high} things to fix first.`, line: fixes.length > high ? `Then ${plural(fixes.length - high, "smaller improvement")} when you have time.` : "Everything else we could see can wait." };
-  if (medium) return { title: medium === 1 ? "One thing to fix soon." : `${medium} things to fix soon.`, line: fixes.length > medium ? `Nothing here is urgent. ${plural(fixes.length - medium, "more")} would be nice to have.`.replace("mores", "more") : "Nothing here is urgent." };
-  if (fixes.length) return { title: "Nothing urgent.", line: `${plural(fixes.length, "small improvement")} would be nice to have.` };
+  if (medium) return { title: medium === 1 ? "One thing to fix soon." : `${medium} things to fix soon.`, line: fixes.length > medium ? `Then ${fixes.length - medium} more that would be nice to have.` : "Plan it for the next few weeks, or sooner if the advice says so." };
+  if (fixes.length) return { title: "Only small things to improve.", line: `${plural(fixes.length, "small improvement")} would be nice to have.` };
+  if (!passes.length) return { title: "We couldn't check this address properly.", line: "None of the checks gave a clear answer, so this doesn't tell you whether anything is wrong. Try again later." };
   if (unsure.length) return { title: "Nothing to fix in what we could see.", line: `We couldn't confirm ${plural(unsure.length, "check")}, so have a look at those.` };
   return { title: "Everything we checked looks right.", line: "That covers public settings only. The ten questions cover the rest." };
 }
 
 export function asText(d: Report, example: boolean): string {
   const out = [`${example ? "EXAMPLE REPORT, not a real organisation\n" : ""}Free cyber check for ${d.host}`, `Checked ${nzTime(d.checkedAt)}, New Zealand time. Rules version ${d.rulesVersion}`, "", verdict(d).title, ""];
+  const first = topFixes(d);
+  if (first.length > 1) out.push("DO THESE FIRST", ...first.map((r, i) => `${i + 1}. ${r.title}`), "");
   for (const r of d.results) {
     out.push(`[${statusLabel(r)}] ${r.title}`, r.summary);
     if (r.evidence) out.push(`What we saw: ${r.evidence.replaceAll("\n", " | ")}`);
@@ -63,11 +73,22 @@ export function asText(d: Report, example: boolean): string {
     out.push("");
   }
   if (d.software?.items.length) {
-    out.push("SOFTWARE WE COULD SEE");
-    for (const s of d.software.items) out.push(`${s.name}${s.version ? ` ${s.version}` : ""}: ${STATE[s.state].label}. ${s.note}`);
+    out.push("SOFTWARE WE COULD SEE", CAUTION);
+    for (const s of d.software.items) out.push(`${s.name}${s.version ? ` ${s.version}` : ""}: ${stateLabel(s)}. ${s.note} (${CONFIDENCE[s.confidence]}: ${s.evidence[0] ?? ""}${s.source ? `. Compared with ${s.source.name}, ${nzDate(s.source.fetchedAt)}` : ""})`);
     out.push("");
   }
   if (!d.adviceReviewed) out.push("A security specialist hasn't reviewed the fix advice yet.");
-  out.push("This covers public settings only. It doesn't prove the site is secure.");
+  out.push("This covers public settings only. It doesn't prove the site is secure.", "Something wrong with this report? Tell us: https://thecolab.ai/contact");
   return out.join("\n");
 }
+
+/** Up to three things to start with. Within a priority, software nobody updates any more comes first, because it gets worse with time. */
+export function topFixes(r: Report): Result[] {
+  const rank: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
+  const old = r.software?.items.some((i) => i.state === "unsupported") ?? false;
+  const score = (x: Result) => rank[x.priority ?? "medium"] * 2 - Number(old && x.id === "software");
+  return r.results.filter((x) => x.status === "fix").sort((a, b) => score(a) - score(b)).slice(0, 3);
+}
+
+/** An address to print next to a named site, or null if it would put a CVE number there. */
+export const noticeLink = (a: { url: string }): string | null => (/cve-?\d{4}/i.test(a.url) || !a.url.startsWith("https://") ? null : a.url);

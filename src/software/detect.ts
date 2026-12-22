@@ -83,7 +83,8 @@ function readHeaders(h: Headers, f: Findings): void {
     const id = own(POWERED, name.toLowerCase());
     if (!id) continue;
     f.add(id, "certain", `X-Powered-By header: ${part.trim()}`, version);
-    if (id === "php" && RED_HAT_STYLE.test(server)) f.add(id, "certain", `Server header: ${server}`);
+    // Debian and Ubuntu builds of PHP can show a plain version, so the web server's label is the only clue.
+    if (id === "php" && (RED_HAT_STYLE.test(server) || /\((?:Debian|Ubuntu|Raspbian)/i.test(server))) f.add(id, "certain", `Server header: ${server}`);
   }
   for (const [name, id] of HEADERS) if (h.has(name)) f.add(id, "likely", `${name} header is present`);
   if (/^shopify$/i.test(h.get("powered-by") ?? "")) f.add("shopify", "certain", "Powered-By header: Shopify");

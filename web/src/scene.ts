@@ -12,7 +12,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 export type Station = "home" | "email" | "website" | "domain" | "software" | "news";
 export type Mark = "pass" | "fix" | "unconfirmed";
 export type LetterEnd = "in" | "junk" | "stopped" | "unsure";
-export interface Layer { name: string; detail: string; tone: "ok" | "act" | "plain" }
+export interface Layer { name: string; detail: string; tone: "ok" | "act" | "plain"; /** Support has ended, so it slips out of line. */ old?: boolean }
 
 const C = {
   cream: "#F4F1EA", white: "#FFFFFF", paper: "#FCFAF5", sand: "#E9E3D6", ink: "#263341", slate: "#3B4E62", mid: "#7F93A5",
@@ -114,8 +114,11 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   function fitText(g: CanvasRenderingContext2D, text: string, max: number, size: number, min: number, font: (px: number) => string) {
     let t = text;
     for (let px = size; px >= min; px -= 2) { g.font = font(px); if (g.measureText(t).width <= max) return t; }
-    while (t.length > 3 && g.measureText(`${t}...`).width > max) t = t.slice(0, -1);
-    return `${t}...`;
+    // Cut the middle out of an address, because the ending is what tells people it's theirs.
+    const tail = text.includes(".") && !text.includes(" ") ? text.slice(-Math.min(11, text.length >> 1)) : "";
+    t = text.slice(0, text.length - tail.length);
+    while (t.length > 3 && g.measureText(`${t}...${tail}`).width > max) t = t.slice(0, -1);
+    return `${t}...${tail}`;
   }
 
   // ---------- the island ----------
@@ -271,7 +274,10 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   // ---------- letterbox: email ----------
   const letterbox = new Group();
   world.add(at(letterbox, -3.75, 0, 1.75));
-  letterbox.rotation.y = 0.32;
+  const LB = -0.2;
+  letterbox.rotation.y = LB;
+  /** A point this far in front of the letterbox's slot. */
+  const infront = (d: number, y: number): [number, number, number] => [-3.75 + Math.sin(LB) * d, y, 1.75 + Math.cos(LB) * d];
   letterbox.add(at(rod(0.09, 1.05, M.slate), 0, 0.52, 0), at(rod(0.24, 0.08, M.paper), 0, 0.05, 0));
   const tub = new Shape();
   tub.moveTo(-0.42, 0); tub.lineTo(0.42, 0); tub.lineTo(0.42, 0.36); tub.absarc(0, 0.36, 0.42, 0, Math.PI, false); tub.closePath();
@@ -292,7 +298,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
     lip.rotation.x = Math.PI / 2;
     basket.add(at(lip, 0, 0.48, 0));
     basket.scale.setScalar(0.001);
-    world.add(at(basket, -2.55, 0.02, 2.75));
+    world.add(at(basket, -2.7, 0.02, 2.95));
   }
   const shieldMat = new MeshStandardMaterial({ color: C.sky, transparent: true, opacity: 0, roughness: 0.4, side: DoubleSide, depthWrite: false });
   const shieldShape = new Shape();
@@ -301,7 +307,8 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   const shield = extrude(shieldShape, 0.05, shieldMat, 0.03);
   shield.castShadow = false;
   shield.visible = false;
-  world.add(at(shield, -3.45, 1.5, 2.95));
+  shield.rotation.y = LB;
+  world.add(at(shield, ...infront(1.2, 1.5)));
 
   const faceOf = (fake: boolean) => board(256, 176, (g, w, h) => {
     g.fillStyle = fake ? C.ink : "#fff"; g.fillRect(0, 0, w, h);
@@ -328,7 +335,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   // ---------- signpost: domain ----------
   const post = new Group();
   world.add(at(post, 3.85, 0, 1.6));
-  post.rotation.y = -0.3;
+  post.rotation.y = 0.3;
   post.add(at(rod(0.09, 2.55, M.slate), 0, 1.27, 0), at(ball(0.14, M.sky), 0, 2.6, 0), at(rod(0.26, 0.08, M.paper), 0, 0.05, 0));
   const plate = board(768, 176, () => {});
   const arrow = new Shape();
@@ -364,7 +371,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   // ---------- noticeboard: news ----------
   const notice = new Group();
   world.add(at(notice, 3.75, 0, -1.05));
-  notice.rotation.y = 0.55;
+  notice.rotation.y = 0.8;
   notice.add(at(rod(0.06, 1.6, M.slate), -0.72, 0.8, 0), at(rod(0.06, 1.6, M.slate), 0.72, 0.8, 0), at(box(1.75, 1.12, 0.1, M.mid, 0.05), 0, 1.2, 0), at(box(1.95, 0.12, 0.36, M.blue, 0.05), 0, 1.83, 0.03));
   const papers = [[-0.52, 1.36, 0.05], [0.02, 1.3, -0.04], [0.55, 1.38, 0.03], [-0.36, 0.92, -0.05], [0.28, 0.9, 0.05]].map(([x, y, r], i) => {
     const p = new Group();
@@ -428,7 +435,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   const wings = [wing(-1), wing(1)] as const;
   world.add(kea);
   const PERCH: Record<Station, [number, number, number, number]> = {
-    home: [0, 3.36, 0.55, 0.5], email: [-2.75, 0.06, 1.55, -0.95], website: [1.55, 0.06, 2.05, -0.9], domain: [2.75, 0.06, 2.35, 1.1], software: [2.55, 0.06, 1.35, -1.9], news: [4.5, 0.06, 0.35, 0.5],
+    home: [0, 3.36, 0.55, 0.5], email: [-1.75, 0.06, 3.0, -1.2], website: [1.55, 0.06, 2.05, -0.9], domain: [2.75, 0.06, 2.35, 1.1], software: [2.55, 0.06, 1.35, -1.9], news: [4.5, 0.06, 0.35, 0.5],
   };
   kea.position.set(...(PERCH.home.slice(0, 3) as [number, number, number]));
   kea.rotation.y = PERCH.home[3];
@@ -493,7 +500,9 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
     return o;
   }, {} as Record<Mark, CanvasTexture>);
   const tokenEdge: Record<Mark, Material> = { pass: M.green, fix: M.blue, unconfirmed: M.mid };
-  const tokenHome: Record<Station, [number, number, number]> = { home: [0, 5, 0], email: [-3.75, 2.55, 1.75], website: [0, 4.35, 0.6], domain: [3.85, 3.35, 1.6], software: [2.5, 1.1, 1.6], news: [3.75, 2.6, -1.05] };
+  const tokenHome: Record<Station, [number, number, number]> = { home: [0, 5, 0], email: [-3.75, 2.75, 1.75], website: [0, 4.35, 0.6], domain: [3.85, 4.0, 1.6], software: [2.5, 1.1, 1.6], news: [3.75, 2.6, -1.05] };
+  /** Where a place's single marker sits in the final view. */
+  const label = (s: Station): [number, number, number] => s === "website" ? [1.05, 3.95 + hall.position.y, 0.6] : s === "software" ? [2.35, 0.75, 1.3] : s === "domain" ? [3.85, 3.3, 1.6] : tokenHome[s];
   const tokens = new Group();
   world.add(tokens);
   const placed: Partial<Record<Station, Group[]>> = {};
@@ -520,13 +529,14 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
   type Cam = typeof cam;
   const SHOTS: Record<Station, Cam> = {
     home: { x: 0, y: 1.25, z: 0.1, yaw: 0.42, pitch: 0.42, span: 13.4 },
-    email: { x: -3.35, y: 1.5, z: 1.9, yaw: 0.12, pitch: 0.25, span: 6.6 },
+    email: { x: -3.35, y: 1.55, z: 1.9, yaw: -0.62, pitch: 0.24, span: 6.8 },
     website: { x: 0.05, y: 2.35, z: 0.4, yaw: 0.34, pitch: 0.22, span: 8.6 },
-    domain: { x: 3.5, y: 1.75, z: 1.6, yaw: 0.05, pitch: 0.22, span: 5.8 },
-    software: { x: 0, y: 2.7, z: -0.3, yaw: 0.36, pitch: 0.24, span: 9.8 },
-    news: { x: 3.75, y: 1.45, z: -0.9, yaw: 0.86, pitch: 0.2, span: 5.4 },
+    domain: { x: 3.3, y: 2.05, z: 1.4, yaw: 0.78, pitch: 0.2, span: 7 },
+    software: { x: 0, y: 3.0, z: -0.3, yaw: 0.36, pitch: 0.24, span: 11.4 },
+    news: { x: 3.55, y: 1.5, z: -1.05, yaw: 1.24, pitch: 0.2, span: 5.6 },
   };
-  let view = { w: 1, h: 1, left: 0, right: 0, top: 0, bottom: 0 };
+  const SIDES = ["left", "right", "top", "bottom"] as const;
+  let view = { w: 1, h: 1, left: 0, right: 0, top: 0, bottom: 0 }, goal = { ...view };
   let pointerX = 0, pointerY = 0, swayX = 0, swayY = 0, clock = 0;
   function placeCamera() {
     const rw = Math.max(80, view.w - view.left - view.right), rh = Math.max(80, view.h - view.top - view.bottom);
@@ -578,6 +588,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
       wings[1].rotation.z += (flap - wings[1].rotation.z) * 0.5;
       spin.forEach((g, i) => { g.position.y += Math.sin(clock * 1.6 + i * 0.7) * 0.0009; });
     }
+    for (const k of SIDES) { const d = goal[k] - view[k]; view[k] = reduced || Math.abs(d) < 0.5 ? goal[k] : view[k] + d * Math.min(1, dt * 5); }
     placeCamera();
     tokens.traverse((o) => { if (o.userData.face) o.quaternion.copy(camera.quaternion); });
     renderer.render(scene, camera);
@@ -597,11 +608,11 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
 
   // ---------- things it can do ----------
   const hop = async (s: Station) => {
-    const [x, y, z, turn] = PERCH[s];
+    const [x, base, z, turn] = PERCH[s], y = base + (s === "home" ? hall.position.y - 0.08 : 0);
     if (Math.hypot(kea.position.x - x, kea.position.z - z) < 0.1 && Math.abs(kea.position.y - y) < 0.1) return;
     const from = kea.position.clone(), face = kea.rotation.y, heading = Math.atan2(x - from.x, z - from.z);
     flying = true;
-    await tween(1.15, (v) => {
+    await tween(1.0, (v) => {
       kea.position.set(lerp(from.x, x, v), lerp(from.y, y, v) + Math.sin(v * Math.PI) * 1.35, lerp(from.z, z, v));
       kea.rotation.y = v < 0.75 ? lerp(face, heading, Math.min(1, v * 3)) : lerp(heading, turn, (v - 0.75) * 4);
       keaBody.rotation.x = Math.sin(v * Math.PI) * 0.45;
@@ -631,7 +642,12 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
     },
     async go(s: Station) {
       for (const [k, list] of Object.entries(placed)) for (const g of list) g.visible = k === s;
-      await Promise.all([shoot(s, s === "home" ? 1.7 : 1.25), hop(s)]);
+      const near = clouds[0]!.userData.near as boolean | undefined, away = s !== "home";
+      if (!!near !== away) {
+        clouds[0]!.userData.near = away;
+        void tween(0.5, (v) => clouds.forEach((c, i) => c.scale.setScalar(Math.max(0.001, (0.9 - i * 0.16) * (away ? 1 - v : v)))));
+      }
+      await Promise.all([shoot(s, s === "home" ? 1.4 : 1.1), hop(s)]);
     },
     sweep,
     async mark(s: Station, m: Mark) {
@@ -653,64 +669,66 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
         const row = Math.floor(i / per), inRow = Math.min(per, n - row * per), c = (i % per) - (inRow - 1) / 2;
         return [hx + Math.cos(yaw) * c * 0.48, hy + row * 0.5, hz - Math.sin(yaw) * c * 0.48];
       };
-      list.forEach((o, i) => { if (o !== g) void moveTo(o, spot(i, list.length), 0.35, 0, out); });
+      list.forEach((o, i) => { if (o !== g) void moveTo(o, spot(i, list.length), 0.28, 0, out); });
       const to = spot(list.length - 1, list.length);
       g.position.set(to[0], to[1] - 0.9, to[2]);
       g.scale.setScalar(0.001);
       void moveTo(g, to, 0.55, 0.1, back);
       await tween(0.5, (v) => g.scale.setScalar(Math.max(0.001, v)), back);
     },
-    /** A real letter always arrives. What happens to the fake one follows the DMARC result. */
-    async letters(end: LetterEnd) {
-      const slot: [number, number, number] = [-3.56, 1.5, 2.38];
+    /** An illustration. "real" posts a genuine letter; the others show what the DMARC result asks for with a fake one. */
+    async letters(end: LetterEnd | "real") {
+      const slot = infront(0.66, 1.5), shut = infront(0.2, 1.5);
       const fly = async (l: Group, to: [number, number, number], dur: number) => {
         l.visible = true;
         l.scale.setScalar(1);
-        l.position.set(-7.2, 3.6, 5.2);
+        l.position.set(-7.4, 3.5, 4.6);
         l.rotation.set(0.2, 0.3, -0.35);
         const p = moveTo(l, to, dur, 0.75);
-        await tween(dur, (v) => l.rotation.set(0.2 * (1 - v), 0.32 + Math.sin(v * 9) * 0.16 * (1 - v), -0.35 * (1 - v) + Math.sin(v * 7) * 0.1 * (1 - v)));
+        await tween(dur, (v) => l.rotation.set(0.2 * (1 - v), LB + Math.sin(v * 9) * 0.16 * (1 - v), -0.35 * (1 - v) + Math.sin(v * 7) * 0.1 * (1 - v)));
         await p;
       };
       const post = async (l: Group) => {
         const a = l.position.clone();
-        await tween(0.42, (v) => { l.position.set(lerp(a.x, -3.68, v), a.y, lerp(a.z, 1.95, v)); l.scale.set(1 - v * 0.3, 1 - v * 0.8, 1); });
+        await tween(0.36, (v) => { l.position.set(lerp(a.x, shut[0], v), a.y, lerp(a.z, shut[2], v)); l.scale.set(1 - v * 0.3, 1 - v * 0.8, 1); });
         l.visible = false;
         void tween(0.35, (v) => boxBody.scale.set(1 + Math.sin(v * Math.PI) * 0.06, 1 - Math.sin(v * Math.PI) * 0.06, 1));
       };
-      await fly(realLetter, slot, 1.35);
-      await post(realLetter);
-      await tween(0.4, (v) => { flag.rotation.x = (Math.PI / 2) * (1 - v); }, back);
+      if (end === "real") {
+        await fly(realLetter, slot, 1.05);
+        await post(realLetter);
+        return tween(0.3, (v) => { flag.rotation.x = (Math.PI / 2) * (1 - v); }, back);
+      }
       const guarded = end === "junk" || end === "stopped";
       if (guarded) {
         shield.visible = true;
         void tween(0.5, (v) => { shieldMat.opacity = v * 0.62; shield.scale.setScalar(0.4 + v * 0.6); }, back);
       }
       if (end === "junk") void tween(0.45, (v) => basket.scale.setScalar(Math.max(0.001, v)), back);
-      const stop: [number, number, number] = guarded ? [-3.4, 1.55, 3.35] : end === "unsure" ? [-3.4, 1.7, 3.1] : slot;
-      await fly(fakeLetter, stop, 1.5);
+      await fly(fakeLetter, guarded ? infront(1.62, 1.55) : end === "unsure" ? infront(1.35, 1.7) : slot, 1.25);
       if (end === "in") return post(fakeLetter);
       if (end === "unsure") {
-        await wait(0.5);
+        await wait(0.4);
         return tween(0.5, (v) => { fakeLetter.scale.setScalar(Math.max(0.001, 1 - v)); if (v === 1) fakeLetter.visible = false; });
       }
-      void tween(0.4, (v) => { shieldMat.opacity = 0.62 + Math.sin(v * Math.PI) * 0.35; shield.position.z = 2.95 - Math.sin(v * Math.PI) * 0.12; });
+      void tween(0.4, (v) => { shieldMat.opacity = 0.62 + Math.sin(v * Math.PI) * 0.35; shield.position.z = infront(1.2, 0)[2] - Math.sin(v * Math.PI) * 0.12; });
       if (end === "junk") {
         const a = fakeLetter.position.clone();
-        await tween(0.95, (v) => {
-          fakeLetter.position.set(lerp(a.x, -2.55, v), lerp(a.y, 0.34, v * v) + Math.sin(v * Math.PI) * 0.55, lerp(a.z, 2.75, v));
-          fakeLetter.rotation.set(v * 1.2, 0.32 + v * 5, v * 0.5);
+        await tween(0.8, (v) => {
+          fakeLetter.position.set(lerp(a.x, -2.7, v), lerp(a.y, 0.34, v * v) + Math.sin(v * Math.PI) * 0.55, lerp(a.z, 2.95, v));
+          fakeLetter.rotation.set(v * 1.2, LB + v * 5, v * 0.5);
           fakeLetter.scale.setScalar(1 - v * 0.28);
         }, (t) => t);
       } else {
         const a = fakeLetter.position.clone();
-        await tween(1.0, (v) => {
+        await tween(0.85, (v) => {
           fakeLetter.position.set(lerp(a.x, -6.4, v), lerp(a.y, -2.4, v * v) + Math.sin(v * Math.PI) * 0.9, lerp(a.z, 6.4, v));
-          fakeLetter.rotation.set(v * 4, 0.32, v * 7);
+          fakeLetter.rotation.set(v * 4, LB, v * 7);
         }, (t) => t);
         fakeLetter.visible = false;
       }
-      await tween(0.4, (v) => { shieldMat.opacity = 0.62 * (1 - v * 0.55); });
+      await tween(0.4, (v) => { shieldMat.opacity = 0.62 * (1 - v); });
+      shield.visible = false;
     },
     /** true: closes and locks. false: stays open. null: we couldn't tell, so it's left ajar. */
     async door(locked: boolean | null) {
@@ -757,34 +775,41 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
       await tween(1.15, (v) => { hall.position.y = lerp(start, 0.08 + up, v); }, inOut);
       await Promise.all(slabs.map(async (g, i) => {
         const y = g.position.y, side = i % 2 ? 1 : -1;
-        await tween(0.62, (v) => { g.visible = true; g.position.set(side * (1 - v) * 5.4, y, 0); g.scale.setScalar(0.7 + 0.3 * v); }, out, i * 0.2);
+        await tween(0.55, (v) => { g.visible = true; g.position.set(side * (1 - v) * 5.4, y, 0); g.scale.setScalar(0.7 + 0.3 * v); }, out, i * 0.14);
       }));
+      // Old ones slip out of line and stay that way.
+      await Promise.all(slabs.map((g, i) => show[i]!.old && tween(0.55, (v) => { g.position.x = v * 0.42; g.position.z = v * 0.26; g.rotation.y = v * -0.07; g.rotation.z = v * -0.035; }, back)));
     },
+    /** Sets the hall down on a thin stack of the layers, so what was found stays in view. */
     async lower() {
-      const start = hall.position.y;
-      const kids = [...layers.children], ys = kids.map((k) => k.position.y);
-      await tween(0.9, (v) => {
-        hall.position.y = lerp(start, 0.08, v);
-        kids.forEach((k, i) => { k.position.y = lerp(ys[i]!, -0.6, v); k.scale.set(1 - v * 0.12, 1, 1 - v * 0.12); });
+      const kids = [...layers.children], start = hall.position.y, ys = kids.map((k) => k.position.y), n = kids.length;
+      await tween(0.8, (v) => {
+        hall.position.y = lerp(start, 0.08 + n * 0.2, v);
+        kids.forEach((k, i) => { k.position.y = lerp(ys[i]!, 0.09 + (n - 1 - i) * 0.2, v); k.scale.y = lerp(1, 0.4, v); });
       });
-      layers.clear();
     },
     async pin(n: number) {
       await Promise.all(papers.slice(0, Math.min(n, papers.length)).map((p, i) => tween(0.4, (v) => p.scale.setScalar(Math.max(0.001, v)), back, i * 0.13)));
     },
-    /** Evening settles in and the lamps come on. */
-    async finish() {
+    /** The kea goes to the place with the top fix. With nothing to fix, the lamps come on instead. */
+    async finish(look: Station | null) {
       // One marker per place: the result that most needs attention.
       for (const [k, list] of Object.entries(placed)) {
         const worst = list.find((g) => g.userData.mark === "fix") ?? list.find((g) => g.userData.mark === "unconfirmed") ?? list[0];
         if (!worst) continue;
         list.forEach((g) => { g.visible = g === worst; });
-        const h = tokenHome[k as Station];
-        worst.position.set(k === "website" ? 1.05 : h[0], k === "website" ? 3.95 : h[1], h[2]);
+        worst.position.set(...label(k as Station));
         void tween(0.5, (v) => worst.scale.setScalar(1 + v * 0.75), back);
       }
+      void tween(0.6, (v) => { inside.intensity = v * 1.6; }, out);
+      if (look) {
+        // Straight to the thing that matters most, and a few pecks at it.
+        await hop(look);
+        for (let i = 0; i < 2; i++) await tween(0.24, (v) => { keaBody.rotation.x = Math.sin(v * Math.PI) * 0.6; });
+        return;
+      }
       const a = kea.position.y;
-      void tween(0.6, (v) => { inside.intensity = v * 1.6; lampMats.forEach((m) => { m.emissiveIntensity = v * 0.55; }); }, out);
+      void tween(0.6, (v) => { lampMats.forEach((m) => { m.emissiveIntensity = v * 0.55; }); }, out);
       if (!reduced) for (let i = 0; i < 2; i++) await tween(0.26, (v) => { kea.position.y = a + Math.sin(v * Math.PI) * 0.22; });
     },
     reset() {
@@ -800,6 +825,7 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
       lampMats.forEach((m) => { m.emissiveIntensity = 0; });
       papers.forEach((p) => p.scale.setScalar(0.001));
       Object.assign(cam, SHOTS.home);
+      clouds.forEach((c, i) => { c.userData.near = false; c.scale.setScalar(0.9 - i * 0.16); });
       const [x, y, z, r] = PERCH.home;
       kea.position.set(x, y, z); kea.rotation.y = r; keaBody.rotation.x = 0;
       (ripple.material as MeshBasicMaterial).opacity = 0;
@@ -807,9 +833,11 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
     },
     /** Puts everything back except the camera and the kea, so the next move starts from here. */
     clear() {
+      const near = clouds[0]!.userData.near as boolean, scales = clouds.map((x) => x.scale.x);
       const c = { ...cam }, p = kea.position.clone(), r = kea.rotation.y;
       api.reset();
       Object.assign(cam, c);
+      clouds.forEach((x, i) => { x.userData.near = near; x.scale.setScalar(scales[i]!); });
       kea.position.copy(p);
       kea.rotation.y = r;
     },
@@ -824,14 +852,14 @@ export function createDiorama(canvas: HTMLCanvasElement, opts: { reduced: boolea
     /** Space already used by other things on top of the canvas, in CSS pixels. */
     layout(w: number, h: number, inset: Partial<{ left: number; right: number; top: number; bottom: number }> = {}) {
       const resized = w !== view.w || h !== view.h;
-      view = { w: Math.max(1, w), h: Math.max(1, h), left: 0, right: 0, top: 0, bottom: 0, ...inset };
-      if (resized) size(); else wake();
+      goal = { w: Math.max(1, w), h: Math.max(1, h), left: 0, right: 0, top: 0, bottom: 0, ...inset };
+      if (resized) { view = { ...goal }; size(); } else wake();
     },
     pointer(x: number, y: number) { pointerX = x; pointerY = y; },
     motion(isReduced: boolean) { reduced = isReduced; if (reduced) api.skip(); hurry = false; wake(); },
     show(v: boolean) { visible = v; if (v) { last = performance.now(); wake(); } else if (raf) { cancelAnimationFrame(raf); raf = 0; } },
     /** Where a station is on screen, for placing captions. */
-    where(s: Station) { const p = new Vector3(...tokenHome[s]).project(camera); return { x: ((p.x + 1) / 2) * view.w, y: ((1 - p.y) / 2) * view.h }; },
+    where(s: Station) { const p = new Vector3(...label(s)).project(camera); return { x: ((p.x + 1) / 2) * view.w, y: ((1 - p.y) / 2) * view.h }; },
     destroy() { alive = false; cancelAnimationFrame(raf); renderer.dispose(); },
     stats: () => ({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, ratio }),
   };

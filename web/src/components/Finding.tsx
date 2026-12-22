@@ -3,6 +3,7 @@ import { Accordion, Tabs } from "radix-ui";
 import type { ReactNode } from "react";
 import type { Result } from "../../../src/checks/run.ts";
 import { StatusBadge, StatusIcon, cn } from "./ui.tsx";
+import { statusLabel } from "../lib/copy.ts";
 import { Out } from "./ui.tsx";
 
 const Block = ({ title, children, className }: { title: string; children: ReactNode; className?: string }) => (
@@ -21,7 +22,7 @@ export const Evidence = ({ text }: { text: string }) => (
 );
 
 function HowTo({ advice }: { advice: NonNullable<Result["advice"]> }) {
-  const tab = "rounded-full px-4 min-h-10 text-[.9rem] font-semibold text-muted ring-1 ring-line transition hover:text-ink data-[state=active]:bg-ink data-[state=active]:text-white data-[state=active]:ring-ink";
+  const tab = "rounded-full px-4 min-h-11 text-[.9rem] font-semibold text-muted ring-1 ring-line transition hover:text-ink data-[state=active]:bg-ink data-[state=active]:text-white data-[state=active]:ring-ink";
   return (
     <Tabs.Root defaultValue="any">
       {advice.setups?.length ? (
@@ -36,24 +37,26 @@ function HowTo({ advice }: { advice: NonNullable<Result["advice"]> }) {
   );
 }
 
-export function FindingRow({ r }: { r: Result }) {
+/** One line in an area's card. Only the title is in the heading, so a screen reader's list of headings stays short. */
+export function FindingRow({ r, rank }: { r: Result; rank?: number }) {
   const a = r.advice;
   return (
-    <Accordion.Item value={r.id} id={`check-${r.id}`} className="overflow-hidden rounded-card bg-white shadow-card transition-shadow data-[state=open]:shadow-lift">
-      <Accordion.Header className="m-0 font-sans tracking-normal">
-        <Accordion.Trigger className="group flex w-full items-center gap-4 rounded-card p-4 text-left focus-visible:-outline-offset-4 sm:p-6">
-          <StatusIcon r={r} className="self-start sm:self-center" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[1.0625rem] font-semibold leading-snug text-ink">{r.title}</span>
-            <span className="mt-1 block text-base font-normal leading-snug text-body">{r.summary}</span>
-            <span className="mt-2.5 block sm:hidden"><StatusBadge r={r} /></span>
-          </span>
-          <span className="hidden sm:block"><StatusBadge r={r} /></span>
-          <ChevronDown aria-hidden className="size-5 shrink-0 text-muted transition-transform duration-300 group-data-[state=open]:rotate-180" />
-        </Accordion.Trigger>
-      </Accordion.Header>
+    <Accordion.Item value={r.id} id={`check-${r.id}`} className="group/row transition-colors data-[state=open]:bg-paper/60">
+      <div className="relative flex items-start gap-3.5 px-4 py-4 sm:gap-5 sm:px-7 sm:py-5">
+        <StatusIcon r={r} className="mt-0.5 size-8 sm:size-9" />
+        <div className="min-w-0 flex-1">
+          <Accordion.Header className="m-0 font-sans text-[1.0625rem] font-semibold leading-snug tracking-normal text-ink">
+            {/* The button covers the whole row, so anywhere on it opens the detail. */}
+            <Accordion.Trigger aria-describedby={`sum-${r.id}`} className="text-left after:absolute after:inset-0 after:content-[''] hover:text-blue">{r.title}</Accordion.Trigger>
+          </Accordion.Header>
+          <p id={`sum-${r.id}`} className="mt-1 text-[.98rem] leading-snug text-body"><span className="font-semibold text-muted sm:sr-only">{statusLabel(r)}. </span>{r.summary}</p>
+          {rank && <p className="mt-1.5 text-[.875rem] font-medium text-blue">Number {rank} on your list above</p>}
+        </div>
+        <StatusBadge r={r} className="mt-1 hidden shrink-0 sm:inline-flex" />
+        <ChevronDown aria-hidden className="mt-1.5 size-5 shrink-0 text-muted transition-transform duration-300 group-data-[state=open]/row:rotate-180" />
+      </div>
       <Accordion.Content className="fold">
-        <div className="border-t border-line px-4 pb-6 pt-6 sm:px-6 sm:pb-8">
+        <div className="px-4 pb-6 pt-2 sm:px-7 sm:pb-8">
           <div className={cn("grid gap-8", a && "lg:grid-cols-[1fr_1.15fr] lg:gap-12")}>
             <div className={cn("space-y-6", !a && "grid gap-6 space-y-0 md:grid-cols-2")}>
               <Block title="What this is"><p>{r.explain.what}</p></Block>

@@ -15,9 +15,10 @@ export type Confidence = "certain" | "likely" | "hint";
  * unsupported  the maker has stopped supporting the visible version
  * hidden       it's a product you update yourself, but the site doesn't show the version (normal, not a fault)
  * managed      the provider looks after updates, so there is no version for the owner to manage
+ * bundled      it comes with WordPress and is updated by updating WordPress
  * unknown      a version is visible but we have nothing trustworthy to compare it with
  */
-export type SoftwareState = "current" | "update" | "unsupported" | "hidden" | "managed" | "unknown";
+export type SoftwareState = "current" | "update" | "unsupported" | "hidden" | "managed" | "bundled" | "unknown";
 
 export interface PageInput {
   /** Final https homepage address. */

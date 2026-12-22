@@ -1,6 +1,7 @@
 import { ArrowLeft, Check, RotateCcw } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
+import { useCallback, useRef, useState } from "react";
 import { plural } from "../lib/copy.ts";
 import { Button, Card, cn } from "./ui.tsx";
 
@@ -23,17 +24,17 @@ const LABEL: Record<Answer, string> = { yes: "Yes", no: "No", unsure: "Not sure"
 export function Questions() {
   const [answers, setAnswers] = useState<(Answer | null)[]>(() => QUESTIONS.map(() => null));
   const [at, setAt] = useState(0);
-  const heading = useRef<HTMLHeadingElement>(null);
+  // Runs when the new heading really appears, which is after the old question has slid away.
+  const heading = useCallback((el: HTMLHeadingElement | null) => { if (el && moved.current) el.focus({ preventScroll: true }); }, []);
   const moved = useRef(false);
   const done = at >= QUESTIONS.length;
-  useEffect(() => { if (moved.current) heading.current?.focus({ preventScroll: true }); }, [at]);
   const go = (n: number) => { moved.current = true; setAt(n); };
   const answer = (a: Answer | null) => { setAnswers((old) => old.with(at, a)); go(at + 1); };
   const todo = QUESTIONS.filter((_, i) => answers[i] === "no" || answers[i] === "unsure");
   const skipped = answers.filter((a) => a === null).length;
 
   return (
-    <section id="questions" aria-labelledby="questions-title" className="screen relative z-10 bg-pale py-20 sm:py-28">
+    <section id="questions" aria-labelledby="questions-title" className="screen relative z-10 bg-pale py-14 sm:py-24">
       <div className="shell grid gap-10 lg:grid-cols-[1fr_1.15fr] lg:items-center lg:gap-20">
         <div>
           <h2 id="questions-title" className="text-4xl sm:text-6xl">Now the part we can't see.</h2>
@@ -45,11 +46,11 @@ export function Questions() {
             {QUESTIONS.map((_, i) => <span key={i} className={cn("h-1.5 flex-1 rounded-full transition-colors duration-300", i === at ? "bg-sky" : answers[i] ? "bg-blue" : "bg-line")} />)}
           </div>
           <AnimatePresence mode="wait" initial={false}>
-            <motion.div key={at} initial={{ opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.2 }}>
+            <m.div key={at} initial={{ opacity: 0, x: 28 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} transition={{ duration: 0.2 }}>
               {!done ? (
                 <>
-                  <p className="text-sm font-semibold text-muted">Question {at + 1} of {QUESTIONS.length}</p>
-                  <h3 ref={heading} tabIndex={-1} className="mt-3 min-h-[7.2rem] text-[1.75rem] leading-tight outline-none sm:text-[2.3rem]">{QUESTIONS[at]![0]}</h3>
+                  <p aria-hidden className="text-sm font-semibold text-muted">Question {at + 1} of {QUESTIONS.length}</p>
+                  <h3 ref={heading} tabIndex={-1} className="mt-3 min-h-[7.2rem] text-[1.75rem] leading-tight outline-none sm:text-[2.3rem]"><span className="sr-only">Question {at + 1} of {QUESTIONS.length}. </span>{QUESTIONS[at]![0]}</h3>
                   <div className="mt-6 grid gap-2.5 sm:grid-cols-3">
                     {(Object.keys(LABEL) as Answer[]).map((a) => (
                       <button key={a} onClick={() => answer(a)} aria-pressed={answers[at] === a}
@@ -78,7 +79,7 @@ export function Questions() {
                   <Button kind="quiet" className="mt-7" onClick={() => { setAnswers(QUESTIONS.map(() => null)); go(0); }}><RotateCcw aria-hidden className="size-4" />Start again</Button>
                 </>
               )}
-            </motion.div>
+            </m.div>
           </AnimatePresence>
         </Card>
       </div>

@@ -1,4 +1,5 @@
 import type { Client, Hop, Visit } from "../net/client.ts";
+import { scanTags } from "../software/html.ts";
 import { judgeCookies, judgeMixed } from "./page.ts";
 import type { CheckId, Finding } from "./types.ts";
 
@@ -7,7 +8,7 @@ const HEADER_CHECKS: CheckId[] = ["hsts", "framing", "nosniff", "csp", "cookies"
 const HALF_YEAR = 15552000;
 
 const isHttps = (h: Hop) => h.url.startsWith("https:");
-const trail = (v: Visit) => v.hops.map((h) => `${h.status} ${h.url}`).join("\n");
+const trail = (v: Visit) => v.hops.map((h) => `${h.status} ${h.url.split("?")[0]}`).join("\n");
 
 function why(v: Visit): string {
   if (v.kind === "no-address") return "We couldn't find a website at this address.";
@@ -52,7 +53,7 @@ export function judgeHeaders(v: Visit): Finding[] {
     return all(`The site answered with an error (${v.last.status}), so this may not be your real homepage. It may be blocking automated visits.`);
   }
   const h = v.last.headers;
-  return [judgeHsts(h), judgeFraming(h), judgeNosniff(h), judgeCsp(h), judgeCookies(h, true), judgeMixed(v.html, v.truncated, h)];
+  return [judgeHsts(h), judgeFraming(h), judgeNosniff(h), judgeCsp(h, v.html), judgeCookies(h, true), judgeMixed(v.html, v.truncated, h)];
 }
 
 function judgeHsts(h: Headers): Finding {
@@ -84,9 +85,21 @@ function judgeNosniff(h: Headers): Finding {
   return { id: "nosniff", status: "fix", priority: "low", advice: "nosniff-add", summary: "Browsers are left to guess file types.", ...(value ? { evidence: value } : {}) };
 }
 
-function judgeCsp(h: Headers): Finding {
-  const value = h.get("content-security-policy");
-  if (/(?:^|[;,])\s*(default-src|script-src)\s/i.test(value ?? "")) {
+/** A policy can also be set by a tag in the page itself. */
+function pagePolicy(html: string | null): string | null {
+  if (html === null) return null;
+  for (const { name, attrs } of scanTags(html)) {
+    if (name === "body") return null; // browsers ignore one placed after this
+    if (name === "meta" && attrs.get("http-equiv")?.trim().toLowerCase() === "content-security-policy") return attrs.get("content") ?? null;
+  }
+  return null;
+}
+const limitsLoading = (policy: string | null) => /(?:^|[;,])\s*(default-src|script-src)\s/i.test(policy ?? "");
+
+function judgeCsp(h: Headers, html: string | null): Finding {
+  const header = h.get("content-security-policy");
+  const value = limitsLoading(header) ? header : (pagePolicy(html) ?? header);
+  if (limitsLoading(value)) {
     return { id: "csp", status: "pass", summary: "Your site limits what its pages can load. We don't judge how strict the limits are.", evidence: value! };
   }
   return { id: "csp", status: "fix", priority: "low", advice: "csp-add", summary: "Your pages don't limit what they can load.", ...(value ? { evidence: value } : {}) };

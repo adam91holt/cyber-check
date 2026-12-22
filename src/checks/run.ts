@@ -29,10 +29,22 @@ const ORDER = Object.keys(CHECKS) as CheckId[];
 const STATUS_RANK: Record<Status, number> = { fix: 0, unconfirmed: 1, pass: 2, not_available: 3 };
 const PRIORITY_RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
+/**
+ * Everything quoted from someone else's records passes through here: hidden characters go, the name part
+ * of an email address is masked, and very long pieces are cut.
+ */
+export function tidy(text: string, max: number): string {
+  const clean = text
+    .slice(0, max * 4)
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, "")
+    .replace(/[^\s@:,;<>"'=/]{1,64}@(?=[a-z0-9])/gi, "***@")
+    .replace(/\S{161,}/g, (long) => `${long.slice(0, 160)}...`);
+  return clean.length > max ? `${clean.slice(0, max)}...` : clean;
+}
+
 export function present(f: Finding): Result {
-  const evidence = f.evidence && f.evidence.length > LIMITS.evidenceChars ? `${f.evidence.slice(0, LIMITS.evidenceChars)}...` : f.evidence;
   return {
-    id: f.id, ...CHECKS[f.id], status: f.status, summary: f.summary, evidence: evidence ?? null,
+    id: f.id, ...CHECKS[f.id], status: f.status, summary: tidy(f.summary, LIMITS.evidenceChars), evidence: f.evidence ? tidy(f.evidence, LIMITS.evidenceChars) : null,
     priority: f.status === "fix" ? (f.priority ?? "medium") : null,
     advice: f.status === "fix" && f.advice ? ADVICE[f.advice] : null,
     explain: EXPLAIN[f.id],

@@ -35,7 +35,7 @@ export function StatusIcon({ r, className }: { r: Pick<Result, "status" | "prior
   const Icon = ICON[r.status];
   return <span aria-hidden className={cn("grid size-9 shrink-0 place-items-center rounded-full", BADGE[toneOf(r)], className)}><Icon className="size-[1.1rem]" strokeWidth={2.4} /></span>;
 }
-export const StatusBadge = ({ r }: { r: Result }) => <Badge tone={toneOf(r)}>{statusLabel(r)}</Badge>;
+export const StatusBadge = ({ r, className }: { r: Result; className?: string }) => <Badge tone={toneOf(r)} className={className}>{statusLabel(r)}</Badge>;
 
 /** Only ever links to https addresses, and never tells the other site where the visitor came from. */
 export function Out({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
