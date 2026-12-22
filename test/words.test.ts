@@ -153,6 +153,8 @@ describe("smaller rules from the second review", () => {
     expect(news("Elementor")).toBe("Security notice affecting Elementor");
     article.title = "CVE-2026-1111 in Elementor (CVE-2026-2222 and CVE-2026-3333)";
     expect(news("Elementor")).toBe("Security notice in Elementor");
+    article.title = "CVE-2026-1111 in Elementor (CVE-2026-2222 and CVE-2026-3333) exploited";
+    expect(news("Elementor")).toBe("Security notice in Elementor exploited");
     article.title = "CVE-2026-1111 in WordPress and CVE-2026-2222 in Elementor";
     expect(news("Elementor")).toBe("Security notice in WordPress and in Elementor");
   });
