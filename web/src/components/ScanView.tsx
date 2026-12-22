@@ -48,7 +48,7 @@ export function ScanView({ feed, tick, shown, host, example, stage, onSkip, onCa
         </div>
         <p className={cn("rounded-full px-3 py-1 text-sm font-semibold lg:hidden", example ? "bg-ink text-white" : "text-muted")}>{example ? "Example" : "Checking"}</p>
         <div className="flex shrink-0 gap-2 lg:mr-[25.5rem]">
-          <Button kind="quiet" onClick={onSkip} className="min-h-11 px-4 sm:px-5"><FastForward aria-hidden className="size-4" />Skip<span className="hidden sm:inline"> to results</span></Button>
+          <Button kind="quiet" onClick={onSkip} className="min-h-11 px-4 sm:px-5"><FastForward aria-hidden className="size-4" /><span>Skip<span className="hidden sm:inline"> to results</span></span></Button>
           <button onClick={onCancel} aria-label="Stop and go back" className="grid size-11 place-items-center rounded-full bg-white text-ink ring-1 ring-line hover:text-blue"><X className="size-5" /></button>
         </div>
       </div>
@@ -66,14 +66,14 @@ export function ScanView({ feed, tick, shown, host, example, stage, onSkip, onCa
       <p className="sr-only" role="status">{shown.caption}</p>
 
       <section aria-label="Checks" className={cn("flex min-h-0 flex-1 flex-col rounded-t-[1.75rem] bg-white shadow-lift short:flex-none lg:absolute lg:inset-y-6 lg:w-96 lg:rounded-[1.75rem]", stage ? "lg:right-6" : "lg:inset-x-0 lg:top-32 lg:mx-auto lg:w-[34rem]")}>
-        <div className="px-5 pt-5 lg:px-7 lg:pt-7">
+        <div className="px-5 pt-5 relative z-10 pb-3 lg:px-7 lg:pt-7">
           <div className="flex items-baseline justify-between">
             <h2 className="font-sans text-base font-semibold tracking-normal text-ink">Checking</h2>
             <p className="text-sm tabular-nums text-muted">{total ? `${doneCount} of ${total}` : plan ? "Nothing to check" : "Starting"}</p>
           </div>
           <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full origin-left rounded-full bg-blue transition-transform duration-500 ease-soft" style={{ transform: `scaleX(${total ? doneCount / total : 0.03})` }} /></div>
         </div>
-        <div ref={list} tabIndex={0} role="region" aria-label="Checks so far" className="relative min-h-0 flex-1 overflow-y-auto rounded-xl px-5 py-4 -outline-offset-4 short:overflow-visible lg:px-7">
+        <div ref={list} tabIndex={0} role="region" aria-label="Checks so far" className="relative min-h-0 flex-1 overflow-y-auto border-t border-line/70 px-5 py-3 -outline-offset-4 short:overflow-visible lg:px-7">
           {AREAS.map((a) => {
             const checks = plan?.checks.filter((c) => c.area === a.id) ?? [];
             if (!checks.length) return null;
